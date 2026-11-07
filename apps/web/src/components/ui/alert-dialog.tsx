@@ -14,11 +14,13 @@ import {
   useDialogActionInitialFocus,
 } from "~/components/ui/dialog";
 import { usePortalContainer } from "./portal-container";
+import { useCloseOnBackRoot } from "~/components/ui/useCloseOnBackRoot";
 
 function AlertDialog<Payload>(props: AlertDialogPrimitive.Root.Props<Payload>) {
+  const backClose = useCloseOnBackRoot(props);
   return (
     <ControlledOpenContext value={props.open}>
-      <AlertDialogPrimitive.Root {...props} />
+      <AlertDialogPrimitive.Root {...props} {...backClose} />
     </ControlledOpenContext>
   );
 }
