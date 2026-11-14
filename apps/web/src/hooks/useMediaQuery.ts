@@ -62,6 +62,13 @@ export type MediaQueryInput = {
   pointer?: "coarse" | "fine";
 };
 
+export function matchesMediaQuery(
+  query: BreakpointQuery | MediaQueryInput,
+  view: Window = window,
+): boolean {
+  return view.matchMedia(parseQuery(query)).matches;
+}
+
 /** Matches against the window that shows the caller, so a thread pop-out follows its own size. */
 export function useMediaQuery(query: BreakpointQuery | MediaQueryInput | (string & {})): boolean {
   const mediaQuery = parseQuery(query);
