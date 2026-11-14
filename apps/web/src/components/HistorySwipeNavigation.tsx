@@ -6,7 +6,7 @@ import { canNavigateHistory, navigateHistory, type HistoryDirection } from "../n
 
 const SWIPE_TRIGGER_DISTANCE = 120;
 // Movement needed before the gesture picks an axis; first events are often diagonal.
-const SWIPE_AXIS_LOCK_DISTANCE = 8;
+export const SWIPE_AXIS_LOCK_DISTANCE = 8;
 // Vertical scrolls drift sideways, so a swipe's horizontal travel must clearly dominate once
 // it has moved far enough for its direction to be more than noise.
 const SWIPE_HORIZONTAL_DOMINANCE = 2;
