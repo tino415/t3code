@@ -353,8 +353,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         ? undefined
         : subscribePreviewAction((action) => {
             if (action === "toggle-panel") togglePreviewPanelStable();
+            if (action === "toggle-right-panel") toggleRightPanelStable();
           }, view),
-    [embedded, togglePreviewPanelStable, view],
+    [embedded, togglePreviewPanelStable, toggleRightPanelStable, view],
   );
 
   const shortcuts = {

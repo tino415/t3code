@@ -49,6 +49,7 @@ import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
+import { TouchPanelSwipe } from "./TouchPanelSwipe";
 import {
   clampThreadSidebarWidth,
   resolveInitialThreadSidebarWidth,
@@ -524,6 +525,7 @@ export function AppSidebarLayout({
         <RecentThreadSwitcher />
         <SidebarControl showSidebar={showSidebar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
+        <TouchPanelSwipe />
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>
   );
