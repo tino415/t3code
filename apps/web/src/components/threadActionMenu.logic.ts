@@ -7,6 +7,7 @@ import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
+  | "title"
   | "find"
   | "popout"
   | "new-thread-on-branch"
@@ -108,6 +109,8 @@ export interface ThreadActionMenuState {
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
   readonly canFind?: boolean;
+  /** Set where the thread title is truncated on screen, so the menu can show it in full. */
+  readonly titleHeader?: string | null;
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
   readonly isPoppedOut?: boolean;
@@ -165,6 +168,7 @@ export type SidebarThreadMenuState = Omit<
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
+    "title",
     "find",
     "organize",
     "hand-off",
@@ -317,6 +321,12 @@ function copyChildren(
       separatorBefore: !branch,
     },
   ];
+}
+
+function titleHeaderItems(
+  title: string | null | undefined,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return title ? [{ id: "title", label: title, header: true }] : [];
 }
 
 /** Joins groups of items with a separator before each group after the first non-empty one. */
@@ -531,7 +541,10 @@ export function buildSidebarThreadMenuItems(
       },
     ],
   ]);
-  const items = withShortcutDetails(groupedItems, state.shortcutLabel);
+  const items = withShortcutDetails(
+    [...titleHeaderItems(state.titleHeader), ...groupedItems],
+    state.shortcutLabel,
+  );
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }
 
@@ -540,6 +553,7 @@ export function buildThreadActionMenuItems(
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...titleHeaderItems(state.titleHeader),
     // The way back leads a popped-out thread's menu.
     ...(state.canPopout && state.isPoppedOut
       ? [
