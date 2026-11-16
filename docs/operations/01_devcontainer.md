@@ -9,7 +9,11 @@
 
 ## State and caching
 
-`T3CODE_HOME` points at the workspace's gitignored `.t3`. Named Docker volumes hold the pnpm store and root `node_modules` so container rebuilds stay fast and off slow host bind mounts. The host sees an empty `node_modules`; run tooling inside the container.
+`T3CODE_HOME` points at the workspace's gitignored `.t3`. Named Docker volumes hold the pnpm store, Playwright's Chromium download (both shared across checkouts) and root `node_modules` so container rebuilds stay fast and off slow host bind mounts, and a recreated container skips the Chromium download. The system libraries `--with-deps` adds live in the image layer, not the volume. The host sees an empty `node_modules`; run tooling inside the container.
+
+## Interrupted creation
+
+The Dev Container CLI records that `updateContentCommand` ran before it finishes, so a first `up` that was cut off never reruns it and looks healthy while missing whatever the script had not reached. Finish it with `bash .devcontainer/update-content.sh` inside the container; the script is idempotent. The Chromium install is the last step and only warns on failure, so an outage there does not fail creation; rerun the same script to retry it.
 
 ## Out of scope
 
