@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createSoftwareKeyboardStore } from "./softwareKeyboard";
 
-function fixture(options: { native?: boolean; overlay?: boolean; desktop?: boolean } = {}) {
+function fixture(
+  options: {
+    native?: boolean;
+    overlay?: boolean;
+    desktop?: boolean;
+    innerHeightFollowsViewport?: boolean;
+  } = {},
+) {
   const viewport = Object.assign(new EventTarget(), { width: 390, height: 844, scale: 1 });
   const keyboard = Object.assign(new EventTarget(), {
     boundingRect: { height: 0 },
@@ -16,6 +23,7 @@ function fixture(options: { native?: boolean; overlay?: boolean; desktop?: boole
   const store = createSoftwareKeyboardStore(win as unknown as Window, options.desktop ?? false);
   const resize = (height: number, width = viewport.width, scale = viewport.scale) => {
     Object.assign(viewport, { height, width, scale });
+    if (options.innerHeightFollowsViewport) win.innerHeight = height * scale;
     viewport.dispatchEvent(new Event("resize"));
   };
   const geometry = (height: number) => {
@@ -56,40 +64,51 @@ describe("software keyboard detection", () => {
     unsubscribe();
   });
 
-  it.each([false, true])("falls back to viewport changes with native API present: %s", (native) => {
-    const { store, resize, keyboard } = fixture({ native });
-    const unsubscribe = store.subscribe(() => {});
+  it.each([{ native: false }, { native: true }, { innerHeightFollowsViewport: true }])(
+    "falls back to viewport changes: %o",
+    (options) => {
+      const { store, resize, keyboard } = fixture(options);
+      const unsubscribe = store.subscribe(() => {});
 
-    resize(500);
-    expect(store.getSnapshot()).toBe(true);
-    resize(550);
-    expect(store.getSnapshot()).toBe(true);
-    resize(844);
-    expect(store.getSnapshot()).toBe(false);
-    expect(keyboard.overlaysContent).toBe(false);
-    unsubscribe();
-  });
+      resize(500);
+      expect(store.getSnapshot()).toBe(true);
+      resize(550);
+      expect(store.getSnapshot()).toBe(true);
+      resize(844);
+      expect(store.getSnapshot()).toBe(false);
+      expect(keyboard.overlaysContent).toBe(false);
+      unsubscribe();
+    },
+  );
 
   // regression: #21763 composer Enter sent instead of inserting a newline on software keyboards
-  it("detects a docked keyboard when subscribing after it has opened", () => {
-    const { store, resize } = fixture();
-    resize(500);
-    const unsubscribe = store.subscribe(() => {});
-    expect(store.getSnapshot()).toBe(true);
-    resize(844);
-    expect(store.getSnapshot()).toBe(false);
-    unsubscribe();
-  });
+  it.each([false, true])(
+    "detects a docked keyboard when subscribing after it has opened, innerHeight follows viewport: %s",
+    (innerHeightFollowsViewport) => {
+      const { store, resize } = fixture({ innerHeightFollowsViewport });
+      resize(500);
+      const unsubscribe = store.subscribe(() => {});
+      expect(store.getSnapshot()).toBe(true);
+      resize(844);
+      expect(store.getSnapshot()).toBe(false);
+      unsubscribe();
+    },
+  );
 
-  it("ignores small height changes such as the browser toolbar", () => {
-    const { store, resize } = fixture();
-    const unsubscribe = store.subscribe(() => {});
-    resize(750);
-    expect(store.getSnapshot()).toBe(false);
-    resize(700);
-    expect(store.getSnapshot()).toBe(false);
-    unsubscribe();
-  });
+  it.each([false, true])(
+    "ignores small height changes such as the browser toolbar, innerHeight follows viewport: %s",
+    (innerHeightFollowsViewport) => {
+      const { store, resize } = fixture({ innerHeightFollowsViewport });
+      const unsubscribe = store.subscribe(() => {});
+      resize(750);
+      expect(store.getSnapshot()).toBe(false);
+      resize(700);
+      expect(store.getSnapshot()).toBe(false);
+      resize(400);
+      expect(store.getSnapshot()).toBe(true);
+      unsubscribe();
+    },
+  );
 
   it("ignores pinch zoom and recognizes keyboard changes at the new scale", () => {
     const { store, resize } = fixture();
@@ -103,14 +122,24 @@ describe("software keyboard detection", () => {
     unsubscribe();
   });
 
-  it("does not mistake rotation for an open keyboard", () => {
-    const { store, resize, win } = fixture();
-    const unsubscribe = store.subscribe(() => {});
-    win.innerHeight = 390;
-    resize(390, 844);
-    expect(store.getSnapshot()).toBe(false);
-    unsubscribe();
-  });
+  it.each([false, true])(
+    "does not mistake rotation for an open keyboard, innerHeight follows viewport: %s",
+    (innerHeightFollowsViewport) => {
+      const { store, resize, win } = fixture({ innerHeightFollowsViewport });
+      const unsubscribe = store.subscribe(() => {});
+      win.innerHeight = 390;
+      resize(390, 844);
+      expect(store.getSnapshot()).toBe(false);
+      resize(200);
+      expect(store.getSnapshot()).toBe(true);
+      win.innerHeight = 844;
+      resize(500, 390);
+      expect(store.getSnapshot()).toBe(true);
+      resize(844);
+      expect(store.getSnapshot()).toBe(false);
+      unsubscribe();
+    },
+  );
 
   it("recognizes keyboard closure despite viewport rounding at high zoom", () => {
     const { store, resize } = fixture();
