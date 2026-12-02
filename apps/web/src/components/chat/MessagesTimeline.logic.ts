@@ -1117,11 +1117,15 @@ function deriveTurnFolds(input: {
       continue;
     }
     const hiddenEntryIds = new Set<string>();
+    const questionPrefaceIds = questionPrefaceMessageIds(
+      group.entries,
+      new Set(group.steerSegments.map((segment) => segment.startIndex)),
+    );
     const terminalEntryIndex = group.terminalEntry
       ? group.entries.findIndex((entry) => entry.id === group.terminalEntry?.id)
       : group.entries.length;
     for (const [index, entry] of group.entries.entries()) {
-      if (entry.id === group.terminalEntry?.id) {
+      if (entry.id === group.terminalEntry?.id || questionPrefaceIds.has(entry.id)) {
         continue;
       }
       const isCompaction = timelineEntryIsCompaction(entry);
@@ -2570,6 +2574,27 @@ export function sameRowsInput(
 
 function isQuestion(entry: WorkLogEntry) {
   return entry.itemType === "user_input_request";
+}
+
+function questionPrefaceMessageIds(
+  entries: ReadonlyArray<TimelineEntry>,
+  steerStartIndices: ReadonlySet<number>,
+): ReadonlySet<string> {
+  const prefaceIds = new Set<string>();
+  let lastAssistantMessageId: string | null = null;
+  for (const [index, entry] of entries.entries()) {
+    if (steerStartIndices.has(index)) lastAssistantMessageId = null;
+    if (entry.kind === "message" && entry.message.role === "assistant") {
+      lastAssistantMessageId = entry.id;
+      continue;
+    }
+    if (entry.kind === "work" && entry.entry.itemType === "reasoning") continue;
+    if (lastAssistantMessageId !== null && entry.kind === "work" && isQuestion(entry.entry)) {
+      prefaceIds.add(lastAssistantMessageId);
+    }
+    lastAssistantMessageId = null;
+  }
+  return prefaceIds;
 }
 
 export function questionOf(entries: ReadonlyArray<WorkLogEntry>) {

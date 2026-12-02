@@ -1999,10 +1999,24 @@ describe("deriveMessagesTimelineRows", () => {
           createdBy: "user" as const,
           creationSource: "web" as const,
         },
-        command("before", 1, 1),
+        {
+          ...base("checking", 1, 1),
+          type: "assistant_message" as const,
+          messageId: MessageId.make("checking"),
+          text: "Checking the repositories.",
+          streaming: false,
+        },
+        command("before", 2, 1),
+        {
+          ...base("preface", 3, 2),
+          type: "assistant_message" as const,
+          messageId: MessageId.make("preface"),
+          text: "The private one holds the fixtures.",
+          streaming: false,
+        },
         answered
           ? {
-              ...base("question", 2, 2),
+              ...base("question", 4, 2),
               type: "user_input_request" as const,
               requestId,
               questions: [],
@@ -2014,23 +2028,23 @@ describe("deriveMessagesTimelineRows", () => {
               },
             }
           : {
-              ...base("question", 2, 2),
+              ...base("question", 4, 2),
               status: "waiting" as const,
               completedAt: null,
               type: "user_input_request" as const,
               requestId,
               questions: [],
             },
-        command("after", 3, 3),
+        command("after", 5, 3),
         settled
           ? {
-              ...base("answer", 4, 5),
+              ...base("answer", 6, 5),
               type: "assistant_message" as const,
               messageId: MessageId.make("answer"),
               text: "Done",
               streaming: false,
             }
-          : { ...command("running", 4, 4), status: "running" as const, completedAt: null },
+          : { ...command("running", 6, 4), status: "running" as const, completedAt: null },
       ].map((item, position) => ({
         position,
         visibility: "local" as const,
@@ -2068,11 +2082,19 @@ describe("deriveMessagesTimelineRows", () => {
               : row.kind,
       );
 
-    expect(shape(rows(true))).toEqual(["user:prompt", "fold", "work:question", "assistant:answer"]);
+    expect(shape(rows(true))).toEqual([
+      "user:prompt",
+      "fold",
+      "assistant:preface",
+      "work:question",
+      "assistant:answer",
+    ]);
     expect(shape(rows(true, new Set([runId])))).toEqual([
       "user:prompt",
       "fold",
+      "assistant:checking",
       "work:before",
+      "assistant:preface",
       "work:question",
       "work:after",
       "assistant:answer",
@@ -2080,20 +2102,25 @@ describe("deriveMessagesTimelineRows", () => {
     expect(shape(rows(false))).toEqual([
       "user:prompt",
       "working",
+      "assistant:checking",
       "work:before",
+      "assistant:preface",
       "work:question",
       "work-live:after + running",
     ]);
     expect(shape(rows(true, undefined, false))).toEqual([
       "user:prompt",
       "fold",
+      "assistant:preface",
       "work:question",
       "assistant:answer",
     ]);
     expect(shape(rows(false, undefined, false))).toEqual([
       "user:prompt",
       "working",
+      "assistant:checking",
       "work:before",
+      "assistant:preface",
       "work:question",
       "work-live:after + running",
     ]);
