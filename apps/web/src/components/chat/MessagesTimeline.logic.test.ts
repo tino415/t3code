@@ -277,6 +277,33 @@ describe("deriveMessagesTimelineRows", () => {
         supportsConversationRollback: false,
       });
       expect(approvalOnlyRows.some((row) => row.kind === "thinking")).toBe(false);
+      const rowsWithPendingQuestions = (
+        timelineEntries: ReadonlyArray<TimelineEntry>,
+        pendingUserInputRequestIds: ReadonlySet<RuntimeRequestId>,
+      ) =>
+        deriveMessagesTimelineRows({
+          timelineEntries,
+          pendingUserInputRequestIds,
+          isWorking: status === "waiting",
+          runningRunId: fixture.runId,
+          activeTurnStartedAt: fixture.time(0),
+          turnDiffSummaries: [],
+          supportsConversationRollback: false,
+        });
+      const questionRows = (rows: ReadonlyArray<MessagesTimelineRow>) =>
+        rows.filter(
+          (row) =>
+            row.kind === "work" &&
+            row.groupedEntries.some((entry) => entry.itemType === "user_input_request"),
+        );
+      const questionInDialog = new Set([RuntimeRequestId.make("input-request")]);
+      expect(questionRows(rowsWithPendingQuestions(entries, questionInDialog))).toEqual([]);
+      expect(questionRows(rowsWithPendingQuestions(entries, new Set()))).toHaveLength(1);
+      expect(
+        rowsWithPendingQuestions(entries.slice(2), questionInDialog).some(
+          (row) => row.kind === "thinking",
+        ),
+      ).toBe(false);
     },
   );
 
