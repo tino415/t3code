@@ -7,14 +7,12 @@ type KeyboardWindow = Pick<Window, "innerHeight" | "visualViewport"> & {
   readonly navigator: Navigator & { readonly virtualKeyboard?: VirtualKeyboard };
 };
 
+type ViewportSize = { readonly width: number; readonly height: number };
+
 const KEYBOARD_THRESHOLD = 150;
 
-function viewportSnapshot(viewport: VisualViewport) {
-  return {
-    width: Math.round(viewport.width),
-    height: Math.round(viewport.height),
-    scale: viewport.scale,
-  };
+function scaledSize(viewport: VisualViewport): ViewportSize {
+  return { width: viewport.width * viewport.scale, height: viewport.height * viewport.scale };
 }
 
 export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isDesktop: boolean) {
@@ -22,7 +20,10 @@ export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isD
   let viewportOpen = false;
   const viewport = isDesktop ? undefined : win?.visualViewport;
   const keyboard = isDesktop ? undefined : win?.navigator.virtualKeyboard;
-  let previous = viewport ? viewportSnapshot(viewport) : undefined;
+  // innerHeight shrinks with the keyboard under interactive-widget=resizes-content,
+  // so only the tallest height seen at this width tells a keyboard apart.
+  let tallest: ViewportSize | undefined =
+    viewport && win ? { width: scaledSize(viewport).width, height: win.innerHeight } : undefined;
 
   const getSnapshot = () => {
     // Chromium can expose the API while withholding geometry outside overlay mode.
@@ -37,36 +38,31 @@ export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isD
     for (const listener of listeners) listener();
   };
 
-  const onViewportResize = () => {
-    if (!viewport || !win) return;
-    const current = viewportSnapshot(viewport);
-    // Adapted from Ionic's keyboard assist, MIT, Copyright (c) 2015-present Drifty Co.
-    // https://github.com/ionic-team/ionic-framework/blob/main/core/src/utils/keyboard/keyboard.ts
-    const scaledHeightDifference = previous
-      ? (previous.height - current.height) * current.scale
-      : 0;
-    if (Math.abs(current.height - win.innerHeight / current.scale) <= 1) {
-      viewportOpen = false;
-    } else if (
-      !viewportOpen &&
-      previous?.width === current.width &&
-      scaledHeightDifference > KEYBOARD_THRESHOLD
-    ) {
-      viewportOpen = true;
+  const measureViewport = (openAfterRotation: boolean) => {
+    if (!viewport || !tallest) return;
+    const current = scaledSize(viewport);
+    const widthChangeInCssPixels = Math.abs(current.width - tallest.width) / viewport.scale;
+    const rotated = widthChangeInCssPixels > 1;
+    if (rotated) {
+      tallest = current;
+      viewportOpen = openAfterRotation;
+      return;
     }
-    previous = current;
+    tallest = { ...tallest, height: Math.max(tallest.height, current.height) };
+    viewportOpen = tallest.height - current.height > KEYBOARD_THRESHOLD;
+  };
+
+  const onViewportResize = () => {
+    measureViewport(viewportOpen);
     notify();
   };
 
   const subscribe = (listener: () => void) => {
     if (isDesktop || !win) return () => {};
     if (listeners.size === 0) {
-      if (viewport) {
-        previous = viewportSnapshot(viewport);
-        // A composer can mount after the keyboard has already opened.
-        viewportOpen = win.innerHeight - previous.height * previous.scale > KEYBOARD_THRESHOLD;
-        viewport.addEventListener("resize", onViewportResize);
-      }
+      // A composer can mount after the keyboard has already opened.
+      measureViewport(false);
+      viewport?.addEventListener("resize", onViewportResize);
       keyboard?.addEventListener("geometrychange", notify);
     }
     listeners.add(listener);

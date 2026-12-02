@@ -4,10 +4,11 @@ import { isElectron } from "../env";
 import { createSoftwareKeyboardStore } from "../lib/softwareKeyboard";
 import { useMediaQuery } from "./useMediaQuery";
 
-const store = createSoftwareKeyboardStore(
-  typeof window === "undefined" ? undefined : window,
-  isElectron,
-);
+const browserWindow = typeof window === "undefined" ? undefined : window;
+// A fine primary pointer comes with a hardware keyboard, and a window resize there is no keyboard.
+const hasHardwareKeyboard = browserWindow?.matchMedia("(pointer: fine)").matches === true;
+
+const store = createSoftwareKeyboardStore(browserWindow, isElectron || hasHardwareKeyboard);
 
 function getServerSnapshot() {
   return false;
