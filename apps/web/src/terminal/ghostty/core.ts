@@ -221,6 +221,7 @@ export class GhosttyTerminalCore {
   private cellQuery = 0;
   private scrollbar = 0;
   private rows: GhosttyRow[] = [];
+  private rowMarks: number[] = [];
   private disposed = false;
   private keyboardLayoutMap: GhosttyKeyboardLayoutMap | undefined;
 
@@ -931,10 +932,60 @@ export class GhosttyTerminalCore {
     return this.convertPoint(col, row, 2, 1);
   }
 
+  cursorScreenRow(): number | null {
+    return this.convertPoint(0, this.cursorActiveRow(), 0, 2)?.y ?? null;
+  }
+
+  markCursorRow(maxMarks: number): void {
+    this.ensureActive();
+    if (this.isAlternateScreen()) return;
+    const point = this.point(0, this.cursorActiveRow(), 0);
+    const slot = this.runtime.allocOpaque();
+    try {
+      const result = this.runtime.call(
+        "ghostty_terminal_grid_ref_track",
+        this.terminal,
+        point,
+        slot,
+      );
+      if (result === GHOSTTY_SUCCESS) this.rowMarks.push(this.runtime.readPointer(slot));
+    } finally {
+      this.runtime.free(point, this.runtime.layout("GhosttyPoint").size);
+      this.runtime.freeOpaque(slot);
+    }
+    while (this.rowMarks.length > maxMarks) {
+      this.runtime.call("ghostty_tracked_grid_ref_free", this.rowMarks.shift()!);
+    }
+  }
+
+  markedScreenRows(): number[] {
+    this.ensureActive();
+    const coordinateLayout = this.runtime.layout("GhosttyPointCoordinate");
+    const coordinate = this.runtime.alloc(coordinateLayout.size);
+    try {
+      return this.rowMarks.flatMap((mark) =>
+        this.runtime.call("ghostty_tracked_grid_ref_point", mark, 2, coordinate) === GHOSTTY_SUCCESS
+          ? [this.runtime.readField(coordinate, "GhosttyPointCoordinate", "y")]
+          : [],
+      );
+    } finally {
+      this.runtime.free(coordinate, coordinateLayout.size);
+    }
+  }
+
+  private cursorActiveRow(): number {
+    this.runtime.memoryDataView().setUint16(this.scratch, 0, true);
+    this.assertSuccess(
+      "ghostty_terminal_get(cursor y)",
+      this.runtime.call("ghostty_terminal_get", this.terminal, 4, this.scratch),
+    );
+    return this.runtime.memoryDataView().getUint16(this.scratch, true);
+  }
+
   private convertPoint(
     col: number,
     row: number,
-    fromTag: 1 | 2,
+    fromTag: 0 | 1 | 2,
     toTag: 1 | 2,
   ): { x: number; y: number } | null {
     this.ensureActive();
@@ -947,6 +998,8 @@ export class GhosttyTerminalCore {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const mark of this.rowMarks) this.runtime.call("ghostty_tracked_grid_ref_free", mark);
+    this.rowMarks = [];
     if (this.mouseEvent) this.runtime.call("ghostty_mouse_event_free", this.mouseEvent);
     if (this.mouseEncoder) this.runtime.call("ghostty_mouse_encoder_free", this.mouseEncoder);
     if (this.keyEvent) this.runtime.call("ghostty_key_event_free", this.keyEvent);
@@ -1140,20 +1193,24 @@ export class GhosttyTerminalCore {
     };
   }
 
-  private gridRef(col: number, row: number, tag: 1 | 2 = 1): number {
+  private point(col: number, row: number, tag: 0 | 1 | 2): number {
     const pointLayout = this.runtime.layout("GhosttyPoint");
     const point = this.runtime.alloc(pointLayout.size);
     this.runtime.setField(point, "GhosttyPoint", "tag", tag);
     const pointValue = pointLayout.fields.value!;
-    const valueOffset = pointValue.offset;
-    const view = this.runtime.view(point + valueOffset, pointValue.size);
+    const view = this.runtime.view(point + pointValue.offset, pointValue.size);
     view.setUint16(0, Math.max(0, col), true);
     view.setUint32(4, Math.max(0, row), true);
+    return point;
+  }
+
+  private gridRef(col: number, row: number, tag: 0 | 1 | 2 = 1): number {
+    const point = this.point(col, row, tag);
     const gridRefSize = this.runtime.layout("GhosttyGridRef").size;
     const gridRef = this.runtime.alloc(gridRefSize);
     this.runtime.setField(gridRef, "GhosttyGridRef", "size", gridRefSize);
     const result = this.runtime.call("ghostty_terminal_grid_ref", this.terminal, point, gridRef);
-    this.runtime.free(point, pointLayout.size);
+    this.runtime.free(point, this.runtime.layout("GhosttyPoint").size);
     if (result !== GHOSTTY_SUCCESS) {
       this.runtime.free(gridRef, gridRefSize);
       this.assertSuccess("ghostty_terminal_grid_ref", result);

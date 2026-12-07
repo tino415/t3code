@@ -189,6 +189,20 @@ describe("GhosttyTerminalCore snapshots", () => {
     });
   });
 
+  it("keeps a marked row as output scrolls it into scrollback, up to the mark limit", async () => {
+    const core = await createCore();
+    core.write("$ ls");
+    core.markCursorRow(2);
+    core.write("\r\na\r\nb\r\nc\r\nd\r\n$ ");
+    expect(core.markedScreenRows()).toEqual([0]);
+    expect(core.cursorScreenRow()).toBe(5);
+
+    core.markCursorRow(2);
+    core.write("\r\n$ ");
+    core.markCursorRow(2);
+    expect(core.markedScreenRows()).toEqual([5, 6]);
+  });
+
   it("resolves foreground and background independently without retaining prior cell colors", async () => {
     const core = await createCore();
     core.write(

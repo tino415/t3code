@@ -171,6 +171,10 @@ field gets its own undo back. Terminals always keep their native shortcut.
 `navigation.back` (`mod+[` by default) and `navigation.forward` (`mod+]`) move
 through the pages you have visited, like a browser's back and forward buttons.
 
+`terminal.selectLastOutput` (`mod+shift+l` in a terminal) selects what the last command printed, and
+`terminal.addSelectionToChat` (`mod+shift+enter` in a terminal) adds the selection to the composer.
+See [Send terminal output to the agent](./terminal.md#send-terminal-output-to-the-agent).
+
 `chat.new` may ask you to choose a project when there is more than one.
 `chat.newLocal` skips that chooser. Both use your
 [new-thread defaults](./thread-sidebar.md#start-a-thread). `chat.newWithoutProject`

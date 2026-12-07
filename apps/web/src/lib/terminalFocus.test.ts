@@ -12,7 +12,9 @@ import {
   focusTerminal,
   focusTerminalOnNavigation,
   focusTerminalOnThreadEnter,
+  markTerminalCommandStart,
   registerTerminalFocusTarget,
+  takePendingTerminalCommandMark,
 } from "./terminalFocus";
 
 const threadRef = (threadId: string) =>
@@ -322,5 +324,38 @@ describe("focusTerminal", () => {
     focusPanelTerminalAfterClose(ref, reopenedDiffId);
     expect(focus).toHaveBeenCalledTimes(1);
     unregister();
+  });
+});
+
+describe("markTerminalCommandStart", () => {
+  it.each([
+    { name: "marks a terminal with a surface", hasSurface: true, pending: false },
+    { name: "keeps the mark for a surface not created yet", hasSurface: false, pending: true },
+  ])("$name", ({ hasSurface, pending }) => {
+    const ref = threadRef(`mark-${hasSurface}`);
+    const markCommandStart = vi.fn(() => hasSurface);
+    const unregister = registerTerminalFocusTarget({
+      threadRef: ref,
+      terminalId: "a",
+      focus: () => true,
+      markCommandStart,
+    });
+
+    markTerminalCommandStart(ref, "a");
+
+    expect(markCommandStart).toHaveBeenCalledTimes(1);
+    expect(takePendingTerminalCommandMark(ref, "a")).toBe(pending);
+    expect(takePendingTerminalCommandMark(ref, "a")).toBe(false);
+    unregister();
+  });
+
+  it("keeps the mark for a terminal not mounted, for that terminal only", () => {
+    const ref = threadRef("mark-unmounted");
+
+    markTerminalCommandStart(ref, "a");
+
+    expect(takePendingTerminalCommandMark(ref, "b")).toBe(false);
+    expect(takePendingTerminalCommandMark(threadRef("mark-other"), "a")).toBe(false);
+    expect(takePendingTerminalCommandMark(ref, "a")).toBe(true);
   });
 });

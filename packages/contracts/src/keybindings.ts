@@ -65,6 +65,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "terminal.splitVertical",
   "terminal.new",
   "terminal.close",
+  "terminal.selectLastOutput",
+  "terminal.addSelectionToChat",
   "rightPanel.toggle",
   "rightPanel.new",
   "threadPanel.toggle",

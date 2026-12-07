@@ -1887,6 +1887,7 @@ export default function ChatView(props: ChatViewProps) {
     addTerminalContextToDraftStable,
     addTerminalSurfaceStable,
     closePanelTerminalStable,
+    focusedTerminalRun,
     lastInvokedScriptByProjectId,
     runProjectScriptStable,
     runShellCommandStable,
@@ -3194,6 +3195,7 @@ export default function ChatView(props: ChatViewProps) {
   const sideChatParentPanel = {
     openToolDiff: onOpenToolDiffStable,
     runShellCommand: runSideChatShellCommandStable,
+    focusedTerminalRun,
   };
 
   if (!activeThread) {
@@ -3417,7 +3419,12 @@ export default function ChatView(props: ChatViewProps) {
                   citationHistory={citationHistory}
                   onCiteAssistantText={citeAssistantTextStable}
                   {...(activeProject
-                    ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
+                    ? {
+                        onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable,
+                        focusedTerminalRun: parentPanel
+                          ? parentPanel.focusedTerminalRun
+                          : focusedTerminalRun,
+                      }
                     : {})}
                   isWorking={isWorking}
                   runlessWorkActive={runlessWorkStartedAt !== null}

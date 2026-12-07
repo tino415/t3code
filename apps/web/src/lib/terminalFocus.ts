@@ -1,10 +1,16 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { create } from "zustand";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 
 export type TerminalFocusOwner = "drawer" | "right-panel";
+
+export interface FocusedTerminalRun {
+  readonly label: string;
+  readonly run: (command: string) => void;
+}
 
 export function getTerminalFocusOwner(): TerminalFocusOwner | null {
   const activeElement = document.activeElement;
@@ -24,6 +30,8 @@ interface TerminalFocusTarget {
   readonly terminalId: string;
   /** Returns false when the target cannot take focus yet (hidden, or no operate grant). */
   readonly focus: () => boolean;
+  /** Returns false when the viewport has no surface to mark yet. */
+  readonly markCommandStart?: () => boolean;
 }
 
 const focusTargets = new Set<TerminalFocusTarget>();
@@ -179,4 +187,49 @@ export function focusTerminalViewport(input: {
   input.mount.focus({ preventScroll: true });
   input.surface?.focus();
   return input.mount.contains(document.activeElement);
+}
+
+// A terminal outside the drawer's shown group mounts only after the command is written.
+const pendingCommandMarks = new Set<string>();
+
+function commandMarkKey(threadRef: ScopedThreadRef, terminalId: string): string {
+  return `${scopedThreadKey(threadRef)}\u0000${terminalId}`;
+}
+
+export function markTerminalCommandStart(threadRef: ScopedThreadRef, terminalId: string): void {
+  const threadKey = scopedThreadKey(threadRef);
+  let marked = false;
+  for (const target of focusTargets) {
+    if (target.terminalId === terminalId && scopedThreadKey(target.threadRef) === threadKey) {
+      marked = target.markCommandStart?.() === true || marked;
+    }
+  }
+  if (!marked) pendingCommandMarks.add(commandMarkKey(threadRef, terminalId));
+}
+
+export function takePendingTerminalCommandMark(
+  threadRef: ScopedThreadRef,
+  terminalId: string,
+): boolean {
+  return pendingCommandMarks.delete(commandMarkKey(threadRef, terminalId));
+}
+
+const useLastFocusedTerminalStore = create<{ byThreadKey: Readonly<Record<string, string>> }>(
+  () => ({ byThreadKey: {} }),
+);
+
+export function noteTerminalFocused(threadRef: ScopedThreadRef, terminalId: string): void {
+  const threadKey = scopedThreadKey(threadRef);
+  useLastFocusedTerminalStore.setState((state) =>
+    state.byThreadKey[threadKey] === terminalId
+      ? state
+      : { byThreadKey: { ...state.byThreadKey, [threadKey]: terminalId } },
+  );
+}
+
+export function useLastFocusedTerminalId(threadRef: ScopedThreadRef | null): string | null {
+  const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
+  return useLastFocusedTerminalStore((state) =>
+    threadKey === null ? null : (state.byThreadKey[threadKey] ?? null),
+  );
 }
