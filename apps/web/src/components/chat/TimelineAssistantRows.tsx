@@ -56,6 +56,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               headingLevelOffset={MESSAGE_HEADING_LEVEL}
               onUseArtifactTemplate={ctx.onUseArtifactTemplate}
               onRunShellCommand={ctx.onRunShellCommand}
+              focusedTerminalRun={ctx.focusedTerminalRun}
               onImageExpand={ctx.onImageExpand}
             />
           </AssistantCitationSource>

@@ -68,7 +68,9 @@ import { isTerminalUrl } from "../terminal-links";
 import {
   isDiffToggleShortcut,
   isTerminalClearShortcut,
+  isTerminalAddSelectionToChatShortcut,
   isTerminalNewShortcut,
+  isTerminalSelectLastOutputShortcut,
   isTerminalSplitShortcut,
   isTerminalSplitVerticalShortcut,
   isTerminalToggleShortcut,
@@ -101,7 +103,9 @@ import {
   consumePendingTerminalFocus,
   focusTerminal,
   focusTerminalViewport,
+  noteTerminalFocused,
   registerTerminalFocusTarget,
+  takePendingTerminalCommandMark,
 } from "../lib/terminalFocus";
 import {
   resolveTerminalFontPreference,
@@ -403,6 +407,7 @@ export type TerminalContextMenuAction =
   | "add-to-chat"
   | "copy"
   | "paste"
+  | "select-last-output"
   | "select-all"
   | "scroll-to-bottom";
 
@@ -419,11 +424,17 @@ function terminalSelectionMenuItems(options?: {
 
 function terminalContextMenuItems(options: {
   hasSelection: boolean;
+  hasLastOutput: boolean;
   canAddToChat?: boolean;
   readOnly?: boolean;
 }): ContextMenuItem<TerminalContextMenuAction>[] {
   const { hasSelection, canAddToChat = true } = options;
   return [
+    {
+      id: "select-last-output",
+      label: "Select last output",
+      ...(options.hasLastOutput ? {} : { disabled: true }),
+    },
     ...terminalSelectionMenuItems({ canAddToChat }).map((item) => ({
       ...item,
       disabled: !hasSelection,
@@ -599,6 +610,9 @@ function TerminalSessionViewport({
     onAddTerminalContext?.(selection);
   });
   const canAddSelectionToChat = useEffectEvent(() => onAddTerminalContext !== undefined);
+  const takePendingCommandMark = useEffectEvent(() =>
+    takePendingTerminalCommandMark(threadRef, terminalId),
+  );
   const readTerminalLabel = useEffectEvent(() => terminalLabel);
   const terminalFontFamily = useClientSettings((settings) =>
     resolveTerminalFontPreference({
@@ -766,6 +780,7 @@ function TerminalSessionViewport({
         writeTerminalOutputUpdate(terminal, initialOutput);
       }
       outputCursorRef.current = initialOutput.cursor;
+      if (takePendingCommandMark()) terminal.markCommandStart();
       if (latestSession.error !== null) writeSystemMessage(terminal, latestSession.error);
       synchronizedStatusRef.current = "closed";
       synchronizeTerminalStatus(terminal, latestSession.status, latestSession.version);
@@ -914,6 +929,7 @@ function TerminalSessionViewport({
           clicked = await localApi.contextMenu.show(
             terminalContextMenuItems({
               hasSelection: selectionAction !== null,
+              hasLastOutput: terminalRef.current.lastCommandOutputRange() !== null,
               canAddToChat: canAddSelectionToChat(),
               readOnly: !hasTerminalWriteAccess(),
             }),
@@ -938,6 +954,10 @@ function TerminalSessionViewport({
             return;
           case "paste":
             await pasteFromClipboard(requestId);
+            return;
+          case "select-last-output":
+            terminalRef.current?.selectLastCommandOutput();
+            focusIfCurrent(requestId);
             return;
           case "select-all":
             terminalRef.current?.selectAll();
@@ -1015,6 +1035,21 @@ function TerminalSessionViewport({
           isTerminalNewShortcut(event, currentKeybindings, options) ||
           isDiffToggleShortcut(event, currentKeybindings, options)
         ) {
+          return false;
+        }
+        if (isTerminalSelectLastOutputShortcut(event, currentKeybindings, options)) {
+          event.preventDefault();
+          event.stopPropagation();
+          terminalRef.current?.selectLastCommandOutput();
+          return false;
+        }
+        if (isTerminalAddSelectionToChatShortcut(event, currentKeybindings, options)) {
+          event.preventDefault();
+          event.stopPropagation();
+          const selectionAction = readSelectionAction();
+          if (selectionAction && canAddSelectionToChat()) {
+            addSelectionToChat(selectionAction.clipboardText);
+          }
           return false;
         }
 
@@ -1096,6 +1131,7 @@ function TerminalSessionViewport({
 
       function handleData(data: string): void {
         if (!hasTerminalWriteAccess()) return;
+        if (data.includes("\r")) terminal.markCommandStart();
         void (async () => {
           const result = await writeTerminal(data);
           if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
@@ -1211,9 +1247,17 @@ function TerminalSessionViewport({
       threadRef,
       terminalId,
       focus,
+      markCommandStart: () => {
+        const terminal = terminalRef.current;
+        terminal?.markCommandStart();
+        return terminal !== null;
+      },
     });
+    const noteFocused = () => noteTerminalFocused(threadRef, terminalId);
+    mount.addEventListener("focusin", noteFocused);
     return () => {
       unregister();
+      mount.removeEventListener("focusin", noteFocused);
       containerRef.current = null;
     };
   };

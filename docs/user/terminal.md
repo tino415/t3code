@@ -17,6 +17,20 @@ then copy. Cmd+A on macOS and Ctrl+Shift+A elsewhere select the same output.
 Ctrl+A still moves to the beginning of shell input on Windows and Linux.
 Jump to latest in the context menu returns to the current output.
 
+## Run an agent's shell block
+
+A shell code block in an agent reply has a Run button, which types the block into an
+idle drawer terminal or a new one. When the terminal you last focused is busy, for
+example with an ssh session, or sits in the right panel, a second button, labelled
+Run in and the terminal's name, types the block there instead. It goes to whatever runs in that
+terminal, so check the name before you click.
+
+## Send terminal output to the agent
+
+In a terminal, Ctrl+Shift+L selects the output of the last command you ran with Enter
+or a Run button, and Ctrl+Shift+Enter adds the selection to the composer. Use Cmd
+instead of Ctrl on macOS. Select last output is also in the terminal's context menu.
+
 ## fish
 
 T3 Code starts fish with `no-query-term`, avoiding startup waits for terminal

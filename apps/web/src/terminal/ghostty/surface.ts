@@ -19,6 +19,7 @@ import {
 import symbolsFontUrl from "./fonts/SymbolsNerdFontMono-Regular.woff2?url";
 import { isMonospaceFamily } from "../../appearanceFonts";
 import { observeResize } from "../../lib/observeResize";
+import { lastOutputRange, type TerminalRowRange } from "../../lib/terminalCommandMarks";
 
 const DEFAULT_TERMINAL_FONT_SIZE = 12;
 const MIN_TERMINAL_FONT_SIZE = 6;
@@ -36,6 +37,7 @@ const CONTENT_PADDING = 4;
 const MIN_SCROLLBAR_THUMB_HEIGHT = 18;
 const CURSOR_BLINK_INTERVAL_MS = 500;
 const TERMINAL_LINK_HOVER_DELAY_MS = 250;
+const MAX_COMMAND_MARKS = 20;
 /** End an unterminated synchronized update instead of freezing the last frame. */
 const SYNCHRONIZED_OUTPUT_RENDER_TIMEOUT_MS = 500;
 const TERMINAL_FONT_LOAD_TEXT = "iMW0@# .";
@@ -1006,9 +1008,37 @@ export class GhosttyTerminalSurface {
   }
 
   selectAll(): void {
+    this.adoptSelection(this.core.selectAll());
+  }
+
+  markCommandStart(): void {
+    this.core.markCursorRow(MAX_COMMAND_MARKS);
+  }
+
+  lastCommandOutputRange(): TerminalRowRange | null {
+    if (this.core.isAlternateScreen()) return null;
+    const cursorRow = this.core.cursorScreenRow();
+    return cursorRow === null ? null : lastOutputRange(this.core.markedScreenRows(), cursorRow);
+  }
+
+  selectLastCommandOutput(): boolean {
+    const rows = this.lastCommandOutputRange();
+    if (rows === null) return false;
+    const start = { x: 0, y: rows.start };
+    const end = { x: this.cols - 1, y: rows.end };
+    this.core.setSelection({ ...start, tag: 2 }, { ...end, tag: 2 });
+    this.adoptSelection({ start, end });
+    return true;
+  }
+
+  private adoptSelection(
+    range: {
+      readonly start: { x: number; y: number };
+      readonly end: { x: number; y: number };
+    } | null,
+  ): void {
     this.linkActivationRequestId += 1;
     this.clearPrimedCopy();
-    const range = this.core.selectAll();
     this.selectionAnchorScreen = range?.start ?? null;
     this.selectionEnd = range ? this.core.screenPointToViewport(range.end.x, range.end.y) : null;
     this.selectionMode = "cell";
