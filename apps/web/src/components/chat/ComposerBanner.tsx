@@ -292,6 +292,16 @@ function ToggleIcon({ expanded }: { expanded: boolean }) {
   );
 }
 
+function GrabBar() {
+  return (
+    <span
+      aria-hidden
+      data-slot="composer-banner-grab-bar"
+      className="pointer-events-none absolute inset-x-0 top-1 mx-auto h-1 w-9 rounded-full bg-muted-foreground/30 sm:hidden"
+    />
+  );
+}
+
 function Dismiss({ className, children, ...props }: ComponentProps<typeof Button>) {
   return (
     <Button size="icon-xs" variant="ghost" className={className} {...props}>
@@ -317,5 +327,6 @@ export const ComposerBanner = {
   Body,
   Dot,
   ToggleIcon,
+  GrabBar,
   Dismiss,
 };

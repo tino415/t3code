@@ -16,10 +16,13 @@ vi.mock(import("../ChatMarkdown"), async (importOriginal) => ({
   default: (({ text }: { text: string }) => <p>{text}</p>) as never,
 }));
 
+import "~/index.css";
+
 import { act, fakeTimers, render } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { toastManager } from "../ui/toast";
+import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { usePendingThreadRequests } from "./usePendingThreadRequests";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
@@ -264,4 +267,89 @@ it("isolates drafts by environment, thread and request and discards only resolve
       index === 0 ? undefined : `Answer ${index}`,
     );
   }
+});
+
+const longPrompt = {
+  ...prompt,
+  requestId: RuntimeRequestId.make("question-long"),
+  questions: [
+    {
+      id: "question-long",
+      header: "Layout",
+      question: "Which layout should the settings page use?",
+      options: Array.from({ length: 30 }, (_, index) => ({
+        label: `Layout ${index + 1}`,
+        description: "A layout the settings page could use",
+      })),
+      multiSelect: false,
+    },
+  ],
+};
+
+// Mirrors the chat view: the composer overlay sits at the bottom of the chat area.
+function renderExpandablePanel() {
+  return render(
+    <div style={{ position: "relative", height: "800px" }}>
+      <div data-chat-composer-overlay style={{ position: "absolute", insetInline: 0, bottom: 0 }}>
+        <ComposerPendingUserInputPanel
+          pendingUserInputs={[longPrompt]}
+          cwd={undefined}
+          threadRef={threadRef}
+          respondingRequestIds={[]}
+          answers={{}}
+          questionIndex={0}
+          onToggleOption={() => {}}
+          onAdvance={() => {}}
+          onDismiss={() => {}}
+        />
+      </div>
+    </div>,
+  );
+}
+
+const cappedHeight = () => Math.min(24 * 16, window.innerHeight * 0.4);
+
+function questionPanelParts(screen: Awaited<ReturnType<typeof renderExpandablePanel>>) {
+  const header = screen.container.querySelector<HTMLElement>("[data-pending-user-input-toggle]")!;
+  const panel = screen.container.querySelector<HTMLElement>("[data-slot=collapsible-panel]")!;
+  return {
+    header,
+    panelHeight: () => panel.getBoundingClientRect().height,
+    swipe: (fromY: number, toY: number) => {
+      const pointer = { pointerType: "touch", bubbles: true } as const;
+      header.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientY: fromY }));
+      header.dispatchEvent(new PointerEvent("pointerup", { ...pointer, clientY: toY }));
+      header.click();
+    },
+  };
+}
+
+it("grows the question past its cap with the expand button and back, without folding it", async () => {
+  await using screen = await renderExpandablePanel();
+  const { header, panelHeight } = questionPanelParts(screen);
+  expect(panelHeight()).toBeLessThanOrEqual(cappedHeight());
+
+  await userEvent.click(screen.getByTitle("Expand the question"));
+  await vi.waitFor(() => expect(panelHeight()).toBeGreaterThan(cappedHeight()));
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+
+  await userEvent.click(screen.getByTitle("Shrink the question"));
+  await vi.waitFor(() => expect(panelHeight()).toBeLessThanOrEqual(cappedHeight()));
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+});
+
+it("expands on a touch swipe up and shrinks on a swipe down, without the trailing click folding it", async () => {
+  await using screen = await renderExpandablePanel();
+  const { header, panelHeight, swipe } = questionPanelParts(screen);
+
+  await act(() => swipe(400, 300));
+  await vi.waitFor(() => expect(panelHeight()).toBeGreaterThan(cappedHeight()));
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+
+  await act(() => swipe(300, 400));
+  await vi.waitFor(() => expect(panelHeight()).toBeLessThanOrEqual(cappedHeight()));
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+
+  await act(() => swipe(300, 400));
+  expect(header.dataset.pendingUserInputToggle).toBe("collapsed");
 });
