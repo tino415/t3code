@@ -11848,19 +11848,32 @@ export type ClaudeAdapterV2DriverEnv =
   | Path.Path
   | ServerConfig.ServerConfig;
 
-// Claude Code hands a Bash command that holds a `<` its own stdin, the SDK's stream-json pipe,
-// which stays open, so a stray read waits for the timeout. It sources CLAUDE_ENV_FILE before
-// every Bash command, in the shell that runs it.
+const CLAUDE_BASH_ENV_SCRIPT = "exec 0</dev/null\n";
+
+// The SDK's stdin pipe stays open for the whole session, so a Bash command
+// reading it would wait for the tool timeout.
 const withClaudeBashStdinClosed = Effect.fn("withClaudeBashStdinClosed")(function* (
   environment: NodeJS.ProcessEnv,
   stateDir: string,
 ) {
-  if (environment.CLAUDE_ENV_FILE !== undefined) return environment;
+  // PowerShell drops the whole session environment when CLAUDE_ENV_FILE holds a non-assignment.
+  if (environment.CLAUDE_ENV_FILE !== undefined || (yield* HostProcess.Platform) === "win32") {
+    return environment;
+  }
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const envFile = path.join(stateDir, "claude-bash-env.sh");
-  yield* fileSystem.writeFileString(envFile, "exec 0</dev/null\n");
-  return { ...environment, CLAUDE_ENV_FILE: envFile };
+  const current = yield* fileSystem.readFileString(envFile).pipe(Effect.orElseSucceed(() => ""));
+  // Running sessions read this file; rewriting it on every adapter build could hand one an empty file.
+  if (current === CLAUDE_BASH_ENV_SCRIPT) return { ...environment, CLAUDE_ENV_FILE: envFile };
+  return yield* fileSystem.writeFileString(envFile, CLAUDE_BASH_ENV_SCRIPT).pipe(
+    Effect.as({ ...environment, CLAUDE_ENV_FILE: envFile }),
+    Effect.catch((cause) =>
+      Effect.logWarning("orchestration-v2.claude-bash-env-unwritable", { envFile, cause }).pipe(
+        Effect.as(environment),
+      ),
+    ),
+  );
 });
 
 export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
