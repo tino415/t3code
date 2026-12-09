@@ -11848,6 +11848,21 @@ export type ClaudeAdapterV2DriverEnv =
   | Path.Path
   | ServerConfig.ServerConfig;
 
+// Claude Code hands a Bash command that holds a `<` its own stdin, the SDK's stream-json pipe,
+// which stays open, so a stray read waits for the timeout. It sources CLAUDE_ENV_FILE before
+// every Bash command, in the shell that runs it.
+const withClaudeBashStdinClosed = Effect.fn("withClaudeBashStdinClosed")(function* (
+  environment: NodeJS.ProcessEnv,
+  stateDir: string,
+) {
+  if (environment.CLAUDE_ENV_FILE !== undefined) return environment;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const envFile = path.join(stateDir, "claude-bash-env.sh");
+  yield* fileSystem.writeFileString(envFile, "exec 0</dev/null\n");
+  return { ...environment, CLAUDE_ENV_FILE: envFile };
+});
+
 export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
   function* (
     input: ProviderAdapterDriverCreateInput<ClaudeSettings>,
@@ -11865,7 +11880,10 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
       environment,
       hostEnvironment,
     );
-    const claudeEnvironment = yield* makeClaudeEnvironment(config, baseEnvironment);
+    const claudeEnvironment = yield* withClaudeBashStdinClosed(
+      yield* makeClaudeEnvironment(config, baseEnvironment),
+      serverConfig.stateDir,
+    );
     const path = yield* Path.Path;
     const random = yield* SecureRandom.SecureRandom;
     const binaryPath = yield* resolveClaudeSdkExecutablePath(

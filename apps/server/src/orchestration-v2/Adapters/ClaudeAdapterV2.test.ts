@@ -1315,9 +1315,11 @@ describe("ClaudeAdapterV2 MCP elicitation acceptance", () => {
 const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(function* (
   binaryPath: string,
   environment: ResolvedProviderInstanceEnvironment = [],
+  serverBaseDir: string | { readonly prefix: string } = { prefix: "t3-claude-binary-path-" },
 ) {
   const executablePaths: Array<string | undefined> = [];
   const taskToolEnvironment: Array<string | undefined> = [];
+  const bashEnvFiles: Array<string | undefined> = [];
   const adapter = yield* ClaudeAdapterV2.createClaudeAdapterV2(
     {
       instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -1328,17 +1330,14 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
     },
     {},
   ).pipe(
-    Effect.provide(
-      ServerConfig.layerTest(process.cwd(), {
-        prefix: "t3-claude-binary-path-",
-      }),
-    ),
+    Effect.provide(ServerConfig.layerTest(process.cwd(), serverBaseDir)),
     Effect.provideService(ClaudeAdapterV2.ClaudeAgentSdkQueryRunner, {
       allocateSessionId: Effect.succeed("native-thread-claude-binary-path"),
       open: (input) =>
         Effect.sync(() => {
           executablePaths.push(input.options.pathToClaudeCodeExecutable);
           taskToolEnvironment.push(input.options.env?.CLAUDE_CODE_ENABLE_TODO_TOOLS);
+          bashEnvFiles.push(input.options.env?.CLAUDE_ENV_FILE);
           return {
             messages: Stream.never,
             offer: () => Effect.void,
@@ -1378,7 +1377,7 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
       attachments: [],
     }),
   );
-  return { executablePaths, taskToolEnvironment };
+  return { executablePaths, taskToolEnvironment, bashEnvFiles };
 });
 
 describe("ClaudeAdapterV2 executable path", () => {
@@ -1394,6 +1393,40 @@ describe("ClaudeAdapterV2 executable path", () => {
         );
 
         assert.deepEqual(executablePaths, [packageExe]);
+      }),
+    ).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+});
+
+describe("ClaudeAdapterV2 Bash stdin", () => {
+  it.effect("closes stdin in every Bash command unless CLAUDE_ENV_FILE is set", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const serverBaseDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-claude-bash-stdin-",
+        });
+
+        const { bashEnvFiles } = yield* captureSdkExecutablePaths("claude", [], serverBaseDir);
+        const [envFile] = bashEnvFiles;
+        assert.isString(envFile);
+        assert.strictEqual(yield* fileSystem.readFileString(envFile), "exec 0</dev/null\n");
+
+        const preset = yield* captureSdkExecutablePaths(
+          "claude",
+          [{ name: "CLAUDE_ENV_FILE", value: "/home/dev/venv.sh", sensitive: false }],
+          serverBaseDir,
+        );
+        assert.deepEqual(preset.bashEnvFiles, ["/home/dev/venv.sh"]);
       }),
     ).pipe(
       Effect.provide(
