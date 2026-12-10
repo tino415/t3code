@@ -240,12 +240,13 @@ export function WorkspaceBrowserPreview(props: {
     workspaceRoot: props.workspaceRoot,
     absolutePath: props.absolutePath,
   });
+  // Only a workspace-file URL names the path; the others pin the inode an agent edit can replace.
   const assetUrl = useAssetUrlState(
     props.environmentId,
     resource,
-    pdf ? props.workspaceMutationId : undefined,
+    resource._tag === "workspace-file" ? undefined : props.workspaceMutationId,
   );
-  const fileRevision = pdf && assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
+  const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const revision = fileRevision ?? props.workspaceMutationId;
   const revisionSuffix =
     revision === null
@@ -259,10 +260,7 @@ export function WorkspaceBrowserPreview(props: {
       </div>
     );
   }
-  if (
-    assetUrl._tag !== "Success" ||
-    (pdf && assetUrl.fileRevision === undefined && assetUrl.waiting)
-  ) {
+  if (assetUrl._tag !== "Success" || (assetUrl.fileRevision === undefined && assetUrl.waiting)) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground">
         <Spinner size="lg" />

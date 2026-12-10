@@ -2345,19 +2345,26 @@ it("toggles a Mermaid attachment between diagram and source through the lazy pre
   expect(screen.container.querySelector('[role="alert"]')).toBeNull();
 });
 
-it("keeps a workspace PDF open across URL renewals and reloads it when the file changes", async () => {
+it.each([
+  { file: "workspace PDF", absolutePath: "/repo/planning.pdf", type: "application/pdf" },
+  {
+    file: "mockup HTML file outside the workspace",
+    absolutePath: "/mockups/plan.html",
+    type: "text/html",
+  },
+])("keeps a $file open across URL renewals and reloads it when the file changes", async (file) => {
   const { WorkspaceBrowserPreview } = await import("./FilePreviewPanel");
   using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
-  const original = URL.createObjectURL(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
-  const edited = URL.createObjectURL(new Blob(["%PDF-1.4 edited"], { type: "application/pdf" }));
+  const original = URL.createObjectURL(new Blob(["%PDF-1.4"], { type: file.type }));
+  const edited = URL.createObjectURL(new Blob(["%PDF-1.4 edited"], { type: file.type }));
   const preview = (mutation: string) => (
     <WorkspaceBrowserPreview
       environmentId={EnvironmentId.make("test")}
       threadRef={{ environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("test") }}
       draft={false}
       workspaceRoot="/repo"
-      absolutePath="/repo/planning.pdf"
-      title="Planning PDF"
+      absolutePath={file.absolutePath}
+      title={file.file}
       workspaceMutationId={mutation}
     />
   );
@@ -2411,6 +2418,7 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
     URL.revokeObjectURL(edited);
   }
 });
+
 function planningPdf(
   titles = ["Quarterly outlook", "Delivery milestones", "Budget and risks"],
   firstHeight = 140,
