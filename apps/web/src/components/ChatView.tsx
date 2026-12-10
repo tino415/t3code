@@ -2258,7 +2258,13 @@ export default function ChatView(props: ChatViewProps) {
     const mobileCollapsed = Boolean(
       stack?.querySelector('[data-chat-composer-mobile-collapsed="true"]'),
     );
-    if (!mobileCollapsed) composerExpandedHeightRef.current = expandedComposerHeight;
+    // An expanded question fills the chat area only until it is answered, so it is never kept.
+    const questionExpanded = Boolean(
+      stack?.querySelector('[data-pending-user-input-expand="expanded"]'),
+    );
+    if (!mobileCollapsed && !questionExpanded) {
+      composerExpandedHeightRef.current = expandedComposerHeight;
+    }
     const reservedHeight = Math.max(composerExpandedHeightRef.current, expandedComposerHeight);
     if (composerReservedHeightRef.current !== reservedHeight) {
       composerReservedHeightRef.current = reservedHeight;
