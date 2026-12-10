@@ -114,7 +114,9 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
               className="relative shrink-0 [-webkit-app-region:no-drag]"
               pressed={rightPanelOpen}
               onPressedChange={onToggleRightPanel}
-              aria-label={rightPanelTabWaiting ? "Toggle right panel, a tab is waiting" : "Toggle right panel"}
+              aria-label={
+                rightPanelTabWaiting ? "Toggle right panel, a tab is waiting" : "Toggle right panel"
+              }
               data-right-panel-toggle
               variant="ghost"
               size="sm"

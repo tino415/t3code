@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { useClosedViewStore } from "./closedViewStore";
 import { reopenClosedView } from "./reopenClosedView";
 import {
+  hasWaitingRightPanelTab,
   hostRightPanel,
   migratePersistedRightPanelState,
   pullRequestSurface,
@@ -506,6 +507,8 @@ describe("rightPanelStore", () => {
 
   it("keeps an agent-opened tab waiting behind a hidden modal panel until it is shown", () => {
     const store = useRightPanelStore.getState();
+    const thread = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
     store.setRightPanelPresentation("modal");
     store.openDevice(
       refA,
@@ -513,18 +516,22 @@ describe("rightPanelStore", () => {
       true,
     );
 
-    const waiting = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    expect(waiting.isOpen).toBe(false);
-    expect(waiting.tabWaiting).toBe(true);
-    expect(waiting.surfaces.map((surface) => surface.id)).toEqual([
-      "device:nucbox:emulator-5580",
-    ]);
+    expect(thread().isOpen).toBe(false);
+    expect(hasWaitingRightPanelTab(thread())).toBe(true);
+    expect(thread().surfaces.map((surface) => surface.id)).toEqual(["device:nucbox:emulator-5580"]);
 
     store.show(refA);
-    const shown = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    expect(shown.isOpen).toBe(true);
-    expect(shown.tabWaiting).toBeUndefined();
-    expect(shown.activeSurfaceId).toBe("device:nucbox:emulator-5580");
+    expect(thread().isOpen).toBe(true);
+    expect(hasWaitingRightPanelTab(thread())).toBe(false);
+    expect(thread().activeSurfaceId).toBe("device:nucbox:emulator-5580");
+
+    store.openFile(refA, "src/app.ts");
+    store.close(refA);
+    store.reconcileBrowserSurfaces(refA, ["agent-browser"]);
+    store.revealSurface(refA, "browser:agent-browser");
+    expect(hasWaitingRightPanelTab(thread())).toBe(true);
+    store.reconcileBrowserSurfaces(refA, []);
+    expect(hasWaitingRightPanelTab(thread())).toBe(false);
   });
 
   it("maximizes a fullscreen panel each time it is shown from hidden", () => {
@@ -541,6 +548,11 @@ describe("rightPanelStore", () => {
     store.close(refA);
     store.show(refA);
     expect(maximized()).toBe(true);
+
+    store.close(refA);
+    store.setRightPanelPresentation("modal");
+    store.show(refA);
+    expect(maximized()).toBeUndefined();
   });
 
   it("restores a saved maximized panel during migration", () => {

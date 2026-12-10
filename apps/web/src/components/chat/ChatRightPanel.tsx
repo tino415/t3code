@@ -14,7 +14,8 @@ type ChatRightPanelProps = Omit<RightPanelTabsProps, "mode" | "inlineSize" | "ma
   readonly onCloseSheet: () => void;
 };
 
-const SURFACES_KEEPING_ESCAPE = new Set(["terminal", "preview", "device"]);
+const SURFACES_KEEPING_ESCAPE = new Set(["terminal", "preview", "device", "side-chat"]);
+const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
 
 /**
  * The right panel, inline beside the chat column, as a sheet on narrow
@@ -40,20 +41,29 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     return <RightPanelTabs {...tabs} mode="inline" maximized={maximized} inlineSize={inlineSize} />;
   }
   const overlayTabs = (
-    <RightPanelTabs {...tabs} mode="sheet" inlineSize={inlineSize} layoutControls={layoutControls} />
+    <RightPanelTabs
+      {...tabs}
+      mode="sheet"
+      inlineSize={inlineSize}
+      layoutControls={layoutControls}
+    />
   );
   if (layout === "modal") {
-    // Esc in a terminal, browser or device tab belongs to that tab, not to the modal.
+    // Esc in a field, or in a tab that runs its own session, belongs to that tab, not to the modal.
     const keepsEscape = () => {
+      const focused = document.activeElement;
+      if (focused?.closest("[data-right-panel-tabbar]")) return false;
+      if (focused?.matches(EDITABLE_SELECTOR)) return true;
       const active = tabs.surfaces.find((surface) => surface.id === tabs.activeSurfaceId);
-      return (
-        active !== undefined &&
-        SURFACES_KEEPING_ESCAPE.has(active.kind) &&
-        !document.activeElement?.closest("[data-right-panel-tabbar]")
-      );
+      return active !== undefined && SURFACES_KEEPING_ESCAPE.has(active.kind);
     };
     return (
-      <RightPanelModal open={tabs.open === true} onClose={onCloseSheet} keepsEscape={keepsEscape}>
+      <RightPanelModal
+        animationDurationMs={sheetAnimationDurationMs}
+        open={tabs.open === true}
+        onClose={onCloseSheet}
+        keepsEscape={keepsEscape}
+      >
         {overlayTabs}
       </RightPanelModal>
     );

@@ -1087,8 +1087,7 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("side-panel")}
           description="Where files, diffs, browsers and terminals open on a wide window. Narrow windows always use a sheet."
           resetAction={
-            settings.rightPanelPresentation !==
-            DEFAULT_UNIFIED_SETTINGS.rightPanelPresentation ? (
+            settings.rightPanelPresentation !== DEFAULT_UNIFIED_SETTINGS.rightPanelPresentation ? (
               <SettingResetButton
                 label="side panel"
                 onClick={() =>

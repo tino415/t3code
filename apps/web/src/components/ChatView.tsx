@@ -152,6 +152,7 @@ import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider"
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import { PopoverCreateHandle } from "./ui/popover";
 import {
+  hasWaitingRightPanelTab,
   selectActiveRightPanel,
   selectActiveRightPanelSurface,
   selectThreadPanelOpen,
@@ -1046,10 +1047,6 @@ export default function ChatView(props: ChatViewProps) {
     : settings.rightPanelPresentation;
   const rightPanelModal = rightPanelPresentation === "modal" && rightPanelState.maximized !== true;
   const rightPanelOverlay = shouldUsePlanSidebarSheet || rightPanelModal;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- agent opens outside React read the presentation from the store
-  useEffect(() => {
-    if (!embedded) useRightPanelStore.getState().setRightPanelPresentation(rightPanelPresentation);
-  }, [embedded, rightPanelPresentation]);
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
@@ -3281,7 +3278,8 @@ export default function ChatView(props: ChatViewProps) {
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
     rightPanelAvailable: activeProject !== null,
     rightPanelOpen,
-    rightPanelTabWaiting: rightPanelState.tabWaiting === true,
+    rightPanelTabWaiting:
+      rightPanelPresentation === "modal" && hasWaitingRightPanelTab(rightPanelState),
     rightPanelShortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
     onToggleTerminal: toggleTerminalVisibilityStable,
     onToggleThreadPanel: toggleThreadPanelStable,
