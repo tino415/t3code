@@ -3,20 +3,26 @@ import { markdownFieldsDirection, markdownProseDirection, textDirection } from "
 import { useGT } from "gt-react";
 import {
   memo,
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
   use,
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
+import { Button } from "../ui/button";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
@@ -24,6 +30,7 @@ import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
+import { observeResize } from "~/lib/observeResize";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
 
@@ -120,6 +127,25 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       !customAnswerActive && progress.selectedOptionValues.includes(option.value ?? option.label),
   );
   const isCollapsed = collapsedQuestionId !== null && collapsedQuestionId === activeQuestion?.id;
+  const [expandRequested, setExpandRequested] = useState(false);
+  const isExpanded = expandRequested && !isCollapsed;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
+  useFillChatArea({ panelRef, scroll, enabled: isExpanded });
+
+  const expand = () => {
+    setExpandRequested(true);
+    setCollapsedQuestionId(null);
+  };
+  const toggleExpanded = () => {
+    if (isExpanded) setExpandRequested(false);
+    else expand();
+  };
+  const headerSwipe = useVerticalSwipe((direction) => {
+    if (direction === "up") expand();
+    else if (isExpanded) setExpandRequested(false);
+    else if (activeQuestion) setCollapsedQuestionId(activeQuestion.id);
+  });
 
   if (
     optimisticSingleSelect &&
@@ -241,6 +267,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
   return (
     <Collapsible
+      ref={panelRef}
       dir={promptDirection}
       open={!isCollapsed}
       data-pending-user-input-options={shortcutOptionCount > 0 ? shortcutOptionCount : undefined}
@@ -256,8 +283,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             : gt`Hide the question and its options`
         }
         data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
-        className="px-4 py-1.5"
+        className="relative touch-none px-4 pt-2.5 pb-1.5 sm:pt-1.5"
+        {...headerSwipe}
       >
+        <ComposerBanner.GrabBar />
         <ComposerBanner.Content>
           <span
             className={cn(
@@ -286,6 +315,31 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               {questionIndex + 1}/{prompt.questions.length}
             </ComposerBanner.Count>
           ) : null}
+          <Button
+            render={<span role="button" tabIndex={0} />}
+            size="icon-xs"
+            variant="ghost"
+            aria-label={isExpanded ? gt`Shrink the question` : gt`Expand the question`}
+            title={isExpanded ? gt`Shrink the question` : gt`Expand the question`}
+            data-pending-user-input-expand={isExpanded ? "expanded" : "default"}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              toggleExpanded();
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              event.stopPropagation();
+              toggleExpanded();
+            }}
+          >
+            {isExpanded ? (
+              <Minimize2Icon className="size-3.5" />
+            ) : (
+              <Maximize2Icon className="size-3.5" />
+            )}
+          </Button>
           <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
           {prompt.dismissible ? (
             <ComposerBanner.Dismiss
@@ -311,7 +365,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       </CollapsibleTrigger>
       <CollapsiblePanel>
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
-        <ComposerBanner.Scroll key={activeQuestion.id}>
+        <ComposerBanner.Scroll key={activeQuestion.id} ref={setScroll}>
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
             <div id={questionTextId}>
               <ChatMarkdown
@@ -406,6 +460,85 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     </Collapsible>
   );
 });
+
+const SWIPE_DISTANCE_PX = 40;
+const SWIPE_CLICK_WINDOW_MS = 500;
+const EXPANDED_TOP_GAP_PX = 8;
+
+function useVerticalSwipe(onSwipe: (direction: "up" | "down") => void) {
+  const startYRef = useRef<number | null>(null);
+  const swipedAtRef = useRef<number | null>(null);
+  return {
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      swipedAtRef.current = null;
+      startYRef.current = event.pointerType === "touch" ? event.clientY : null;
+    },
+    onPointerUp: (event: PointerEvent<HTMLElement>) => {
+      const startY = startYRef.current;
+      startYRef.current = null;
+      if (startY === null) return;
+      const distance = event.clientY - startY;
+      if (Math.abs(distance) < SWIPE_DISTANCE_PX) return;
+      swipedAtRef.current = event.timeStamp;
+      onSwipe(distance < 0 ? "up" : "down");
+    },
+    onPointerCancel: () => {
+      startYRef.current = null;
+    },
+    // Browsers may or may not follow a long touch move with a click, so only a prompt one is the swipe's.
+    onClickCapture: (event: MouseEvent<HTMLElement>) => {
+      const swipedAt = swipedAtRef.current;
+      swipedAtRef.current = null;
+      if (swipedAt === null || event.timeStamp - swipedAt > SWIPE_CLICK_WINDOW_MS) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
+}
+
+// The composer overlay is anchored to the bottom of the chat area, so the scroll's bottom edge
+// stays put while it grows and the height that reaches the area's top can be measured directly.
+function useFillChatArea({
+  panelRef,
+  scroll,
+  enabled,
+}: {
+  panelRef: RefObject<HTMLElement | null>;
+  scroll: HTMLElement | null;
+  enabled: boolean;
+}) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sizes the expanded question to the chat area, which the keyboard and the composer resize
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!enabled || !scroll || !panel) return;
+    const composer = scroll.closest<HTMLElement>("[data-chat-composer-stack]") ?? panel;
+    const chatArea =
+      scroll.closest<HTMLElement>("[data-chat-composer-overlay]")?.offsetParent ??
+      document.documentElement;
+    const fill = () => {
+      const scrollBox = scroll.getBoundingClientRect();
+      const aboveScroll = scrollBox.top - composer.getBoundingClientRect().top;
+      const height =
+        scrollBox.bottom - chatArea.getBoundingClientRect().top - aboveScroll - EXPANDED_TOP_GAP_PX;
+      const size = `${Math.max(height, 0)}px`;
+      scroll.style.setProperty("height", size);
+      scroll.style.setProperty("max-height", size);
+    };
+    fill();
+    // The composer contains the scroll, so a fill inside its resize delivery would loop.
+    let frame = 0;
+    const stopObserving = observeResize([chatArea, composer], () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fill);
+    });
+    return () => {
+      stopObserving();
+      cancelAnimationFrame(frame);
+      scroll.style.removeProperty("height");
+      scroll.style.removeProperty("max-height");
+    };
+  }, [enabled, panelRef, scroll]);
+}
 
 // Drawn with ui/radio-group's look instead of using its Radio: Radio only checks inside a
 // RadioGroup, whose arrow keys select options and would trip the single-select auto-advance.
