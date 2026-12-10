@@ -1312,12 +1312,14 @@ describe("ClaudeAdapterV2 MCP elicitation acceptance", () => {
   });
 });
 
-const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(function* (
+const captureSdkLaunchOptions = Effect.fn("captureSdkLaunchOptions")(function* (
   binaryPath: string,
   environment: ResolvedProviderInstanceEnvironment = [],
+  serverBaseDir: string | { readonly prefix: string } = { prefix: "t3-claude-binary-path-" },
 ) {
   const executablePaths: Array<string | undefined> = [];
   const taskToolEnvironment: Array<string | undefined> = [];
+  const bashEnvFiles: Array<string | undefined> = [];
   const adapter = yield* ClaudeAdapterV2.createClaudeAdapterV2(
     {
       instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -1328,17 +1330,14 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
     },
     {},
   ).pipe(
-    Effect.provide(
-      ServerConfig.layerTest(process.cwd(), {
-        prefix: "t3-claude-binary-path-",
-      }),
-    ),
+    Effect.provide(ServerConfig.layerTest(process.cwd(), serverBaseDir)),
     Effect.provideService(ClaudeAdapterV2.ClaudeAgentSdkQueryRunner, {
       allocateSessionId: Effect.succeed("native-thread-claude-binary-path"),
       open: (input) =>
         Effect.sync(() => {
           executablePaths.push(input.options.pathToClaudeCodeExecutable);
           taskToolEnvironment.push(input.options.env?.CLAUDE_CODE_ENABLE_TODO_TOOLS);
+          bashEnvFiles.push(input.options.env?.CLAUDE_ENV_FILE);
           return {
             messages: Stream.never,
             offer: () => Effect.void,
@@ -1378,22 +1377,64 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
       attachments: [],
     }),
   );
-  return { executablePaths, taskToolEnvironment };
+  return { executablePaths, taskToolEnvironment, bashEnvFiles };
 });
 
 describe("ClaudeAdapterV2 executable path", () => {
-  it.effect("follows a bare claude on Windows to the npm package executable", () =>
+  it.effect(
+    "follows a bare claude on Windows to the npm package executable, with no env file",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const npmDir = "C:\\Users\\dev\\AppData\\Roaming\\npm";
+          const packageExe = `${npmDir}\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`;
+          const { executablePaths, bashEnvFiles } = yield* captureSdkLaunchOptions("claude").pipe(
+            Effect.provideService(HostProcess.Platform, "win32"),
+            Effect.provideService(SpawnExecutableResolution, () => `${npmDir}\\claude.cmd`),
+            Effect.provideService(ClaudeExecutableFileCheck, (filePath) => filePath === packageExe),
+          );
+
+          assert.deepEqual(executablePaths, [packageExe]);
+          assert.deepEqual(bashEnvFiles, [undefined]);
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+});
+
+describe("ClaudeAdapterV2 Bash stdin", () => {
+  it.effect("closes stdin in every Bash command unless CLAUDE_ENV_FILE is set", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const npmDir = "C:\\Users\\dev\\AppData\\Roaming\\npm";
-        const packageExe = `${npmDir}\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`;
-        const { executablePaths } = yield* captureSdkExecutablePaths("claude").pipe(
-          Effect.provideService(HostProcess.Platform, "win32"),
-          Effect.provideService(SpawnExecutableResolution, () => `${npmDir}\\claude.cmd`),
-          Effect.provideService(ClaudeExecutableFileCheck, (filePath) => filePath === packageExe),
-        );
+        const fileSystem = yield* FileSystem.FileSystem;
+        const serverBaseDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-claude-bash-stdin-",
+        });
 
-        assert.deepEqual(executablePaths, [packageExe]);
+        const envFile = (yield* Path.Path).join(serverBaseDir, "userdata", "claude-bash-env.sh");
+        const { bashEnvFiles } = yield* captureSdkLaunchOptions("claude", [], serverBaseDir);
+        assert.deepEqual(bashEnvFiles, [envFile]);
+        assert.strictEqual(yield* fileSystem.readFileString(envFile), "exec 0</dev/null\n");
+
+        const preset = yield* captureSdkLaunchOptions(
+          "claude",
+          [{ name: "CLAUDE_ENV_FILE", value: "/home/dev/venv.sh", sensitive: false }],
+          serverBaseDir,
+        );
+        assert.deepEqual(preset.bashEnvFiles, ["/home/dev/venv.sh"]);
+
+        yield* fileSystem.remove(envFile);
+        yield* fileSystem.makeDirectory(envFile);
+        const unwritable = yield* captureSdkLaunchOptions("claude", [], serverBaseDir);
+        assert.deepEqual(unwritable.bashEnvFiles, [undefined]);
       }),
     ).pipe(
       Effect.provide(
