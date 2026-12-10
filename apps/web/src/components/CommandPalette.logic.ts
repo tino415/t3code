@@ -5,11 +5,16 @@ import {
   rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
+  threadRecentUse,
   type SearchMatchHint,
   type SearchRange,
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchSubject } from "@t3tools/client-runtime/state/thread-search";
+import {
+  effectiveSnoozed,
+  type ThreadSnoozeShell,
+} from "@t3tools/client-runtime/state/thread-settled";
 import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
 import {
   addProjectRemoteSourceLabel,
@@ -32,7 +37,11 @@ import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/fil
 import { type ReactNode } from "react";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import { type Project, type SidebarThreadSummary, type Thread } from "../types";
-import { isSidebarHiddenThread } from "./Sidebar.logic";
+import {
+  hasUnseenCompletion,
+  isSidebarHiddenThread,
+  resolveSidebarThreadStatus,
+} from "./Sidebar.logic";
 
 export const RECENT_THREAD_LIMIT = 12;
 export const ITEM_ICON_CLASS = "size-4 text-icon-muted";
@@ -72,7 +81,7 @@ export function browseInputEndPaddingClass(input: {
 export type SearchOverlayMode = "command" | "files" | "content";
 
 export type CommandPaletteOpenIntent =
-  | { readonly kind: "add-project" | "new-thread-in" | "change-theme" }
+  | { readonly kind: "add-project" | "new-thread-in" | "change-theme" | "threads" }
   | {
       readonly kind: "search";
       readonly query: string;
@@ -101,6 +110,7 @@ export type CommandPaletteUiAction =
   | { readonly _tag: "OpenAddProject" }
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenChangeTheme" }
+  | { readonly _tag: "OpenThreads" }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
@@ -158,6 +168,8 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "new-thread-in" });
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
+    case "OpenThreads":
+      return openWithIntent({ kind: "threads" });
   }
 }
 
@@ -776,6 +788,76 @@ export function buildRootGroups(input: {
     });
   }
   return groups;
+}
+
+const THREAD_LIST_STATUS_GROUPS = [
+  { value: "needs-you", label: "Needs you" },
+  { value: "failed", label: "Failed" },
+  { value: "done-unread", label: "Done unread" },
+  { value: "working", label: "Working" },
+  { value: "waiting", label: "Waiting" },
+  { value: "idle", label: "Idle" },
+  { value: "snoozed", label: "Snoozed" },
+  { value: "settled", label: "Settled" },
+] as const;
+
+export type ThreadListStatusGroup = (typeof THREAD_LIST_STATUS_GROUPS)[number]["value"];
+
+export function threadListStatusGroupOf(
+  thread: Parameters<typeof resolveSidebarThreadStatus>[0] &
+    Parameters<typeof hasUnseenCompletion>[0] &
+    ThreadSnoozeShell &
+    Pick<SidebarThreadSummary, "settledOverride">,
+  now: string,
+): ThreadListStatusGroup {
+  if (effectiveSnoozed(thread, { now })) return "snoozed";
+  if (thread.settledOverride === "settled") return "settled";
+  switch (resolveSidebarThreadStatus(thread)) {
+    case "approval":
+    case "input":
+    case "request":
+    case "limited":
+      return "needs-you";
+    case "failed":
+      return "failed";
+    case "working":
+      return "working";
+    case "waiting":
+      return "waiting";
+    case "ready":
+      return hasUnseenCompletion(thread) ? "done-unread" : "idle";
+  }
+}
+
+/** The Threads view: every thread under its status, the most recently used first. */
+export function buildThreadListGroups(input: {
+  readonly threads: ReadonlyArray<{
+    readonly item: CommandPaletteActionItem;
+    readonly status: ThreadListStatusGroup;
+  }>;
+  readonly query: string;
+  readonly now: number;
+}): CommandPaletteGroup[] {
+  const normalizedQuery = foldSearchQuery(input.query);
+  const matches =
+    normalizedQuery.length === 0
+      ? null
+      : new Set(
+          rankSearchGroups([{ group: null, items: input.threads }], ({ item }, options) =>
+            item.threadSearch
+              ? scoreThreadSearch(normalizedQuery, item.threadSearch, input.now, options)
+              : null,
+          ).flatMap(({ ranked }) => ranked.map(({ item }) => item.item.value)),
+        );
+  const recentUse = (item: CommandPaletteActionItem) =>
+    item.threadSearch ? threadRecentUse(item.threadSearch) : 0;
+  return THREAD_LIST_STATUS_GROUPS.flatMap(({ value, label }) => {
+    const items = input.threads
+      .filter(({ item, status }) => status === value && (matches?.has(item.value) ?? true))
+      .map(({ item }) => item)
+      .toSorted((left, right) => recentUse(right) - recentUse(left));
+    return items.length === 0 ? [] : [{ value: `thread-status:${value}`, label, items }];
+  });
 }
 
 export function getCommandPaletteInputPlaceholder(mode: CommandPaletteMode): string {
