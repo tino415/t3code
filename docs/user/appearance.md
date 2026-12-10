@@ -41,6 +41,14 @@ exporting a table preserves the TeX.
 The composer keeps TeX source editable, including when rich text is enabled. The Render math
 preference is saved separately on each device.
 
+## Side panel
+
+**Settings → General → Side panel** chooses where the right panel opens on a wide window:
+**Beside chat**, **Fullscreen**, which opens it maximized, or **Modal**, which shows it over the chat
+until you click outside it, press Esc, or press the panel shortcut. On Modal, a tab an agent opens
+waits in the panel instead of covering the chat, and a dot on the panel button shows it. Narrow
+windows always open the panel as a sheet. The choice is saved on each device.
+
 ## Motion
 
 The main sidebar, right panel, and terminal drawer open and close immediately by default. Move the

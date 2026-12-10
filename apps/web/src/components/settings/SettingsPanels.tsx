@@ -21,6 +21,7 @@ import {
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   type ResponseStreamingMode,
   type QuitConfirmationMode,
+  RightPanelPresentation,
   SidebarProjectSortOrder,
 } from "@t3tools/contracts/settings";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
@@ -132,6 +133,13 @@ const TIMESTAMP_FORMAT_LABELS = {
   "12-hour": "12-hour",
   "24-hour": "24-hour",
 } as const;
+
+const RIGHT_PANEL_PRESENTATION_LABELS: Record<RightPanelPresentation, string> = {
+  inline: "Beside chat",
+  fullscreen: "Fullscreen",
+  modal: "Modal",
+};
+const isRightPanelPresentation = Schema.is(RightPanelPresentation);
 
 const DIFF_LAYOUT_LABELS: Record<DiffLayout, string> = {
   stacked: "Stacked",
@@ -471,6 +479,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? ["Time format"]
       : []),
+    ...(settings.rightPanelPresentation !== DEFAULT_UNIFIED_SETTINGS.rightPanelPresentation
+      ? ["Side panel"]
+      : []),
     ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
       ? ["Thread notifications"]
       : []),
@@ -634,6 +645,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       openInEditorEnabled: DEFAULT_UNIFIED_SETTINGS.openInEditorEnabled,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
+      rightPanelPresentation: DEFAULT_UNIFIED_SETTINGS.rightPanelPresentation,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
@@ -1067,6 +1079,46 @@ export function GeneralSettingsPanel() {
                 <SelectItem hideIndicator value="24-hour">
                   {TIMESTAMP_FORMAT_LABELS["24-hour"]}
                 </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("side-panel")}
+          description="Where files, diffs, browsers and terminals open on a wide window. Narrow windows always use a sheet."
+          resetAction={
+            settings.rightPanelPresentation !==
+            DEFAULT_UNIFIED_SETTINGS.rightPanelPresentation ? (
+              <SettingResetButton
+                label="side panel"
+                onClick={() =>
+                  updateSettings({
+                    rightPanelPresentation: DEFAULT_UNIFIED_SETTINGS.rightPanelPresentation,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.rightPanelPresentation}
+              onValueChange={(value) => {
+                if (isRightPanelPresentation(value)) {
+                  updateSettings({ rightPanelPresentation: value });
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full sm:w-40" aria-label="Side panel">
+                <SelectValue>
+                  {RIGHT_PANEL_PRESENTATION_LABELS[settings.rightPanelPresentation]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {RightPanelPresentation.literals.map((presentation) => (
+                  <SelectItem hideIndicator key={presentation} value={presentation}>
+                    {RIGHT_PANEL_PRESENTATION_LABELS[presentation]}
+                  </SelectItem>
+                ))}
               </SelectPopup>
             </Select>
           }

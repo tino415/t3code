@@ -23,6 +23,7 @@ export interface PanelLayoutControlsProps {
   threadPanelShortcutLabel: string | null;
   rightPanelAvailable: boolean;
   rightPanelOpen: boolean;
+  rightPanelTabWaiting?: boolean;
   rightPanelShortcutLabel: string | null;
   rightPanelUnavailableLabel?: string;
   onToggleTerminal: () => void;
@@ -43,6 +44,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   threadPanelShortcutLabel,
   rightPanelAvailable,
   rightPanelOpen,
+  rightPanelTabWaiting = false,
   rightPanelShortcutLabel,
   rightPanelUnavailableLabel = "Right panel is unavailable",
   onToggleTerminal,
@@ -109,21 +111,28 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         <Tooltip>
           <TooltipTrigger render={<span className="flex shrink-0" />}>
             <Toggle
-              className="shrink-0 [-webkit-app-region:no-drag]"
+              className="relative shrink-0 [-webkit-app-region:no-drag]"
               pressed={rightPanelOpen}
               onPressedChange={onToggleRightPanel}
-              aria-label="Toggle right panel"
+              aria-label={rightPanelTabWaiting ? "Toggle right panel, a tab is waiting" : "Toggle right panel"}
               data-right-panel-toggle
               variant="ghost"
               size="sm"
               disabled={!rightPanelAvailable}
             >
               <PanelRightIcon className="size-4" />
+              {rightPanelTabWaiting ? (
+                <span
+                  aria-hidden
+                  data-right-panel-tab-waiting
+                  className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
+                />
+              ) : null}
             </Toggle>
           </TooltipTrigger>
           <TooltipPopup side="bottom">
             {rightPanelAvailable
-              ? `Toggle right panel${rightPanelShortcutLabel ? ` (${rightPanelShortcutLabel})` : ""}`
+              ? `${rightPanelTabWaiting ? "A tab is waiting. " : ""}Toggle right panel${rightPanelShortcutLabel ? ` (${rightPanelShortcutLabel})` : ""}`
               : rightPanelUnavailableLabel}
           </TooltipPopup>
         </Tooltip>

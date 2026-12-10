@@ -26,6 +26,7 @@ beforeEach(() => {
     threadPanelVisibilityByThreadKey: {},
     userActionRevisionByThreadKey: {},
     closeRevisionByThreadKey: {},
+    rightPanelPresentation: "inline",
   });
 });
 
@@ -501,6 +502,45 @@ describe("rightPanelStore", () => {
     expect(selectThreadRightPanelState(byThreadKey, refA).maximized).toBe(true);
     expect(selectThreadRightPanelState(byThreadKey, refB).maximized).toBeUndefined();
     expect(store.getUserActionRevision(refA)).toBe(revision);
+  });
+
+  it("keeps an agent-opened tab waiting behind a hidden modal panel until it is shown", () => {
+    const store = useRightPanelStore.getState();
+    store.setRightPanelPresentation("modal");
+    store.openDevice(
+      refA,
+      { hostId: "nucbox", deviceId: "emulator-5580", name: "Pixel", platform: "android" },
+      true,
+    );
+
+    const waiting = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(waiting.isOpen).toBe(false);
+    expect(waiting.tabWaiting).toBe(true);
+    expect(waiting.surfaces.map((surface) => surface.id)).toEqual([
+      "device:nucbox:emulator-5580",
+    ]);
+
+    store.show(refA);
+    const shown = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(shown.isOpen).toBe(true);
+    expect(shown.tabWaiting).toBeUndefined();
+    expect(shown.activeSurfaceId).toBe("device:nucbox:emulator-5580");
+  });
+
+  it("maximizes a fullscreen panel each time it is shown from hidden", () => {
+    const store = useRightPanelStore.getState();
+    store.setRightPanelPresentation("fullscreen");
+    const maximized = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).maximized;
+
+    store.openFile(refA, "src/app.ts");
+    expect(maximized()).toBe(true);
+    store.setMaximized(refA, false);
+    store.openFile(refA, "src/other.ts");
+    expect(maximized()).toBeUndefined();
+    store.close(refA);
+    store.show(refA);
+    expect(maximized()).toBe(true);
   });
 
   it("restores a saved maximized panel during migration", () => {
