@@ -5141,7 +5141,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
-      <ComposerBanner.Dock>
+      <ComposerBanner.Dock className="max-sm:has-data-[pending-user-input-expand=expanded]:w-full">
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
@@ -5188,7 +5188,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <div className="relative">
         <div
           data-chat-composer-main-surface="true"
-          className={composerMainSurfaceClassName(composerProviderState.composerFrameClassName)}
+          className={composerMainSurfaceClassName(
+            cn(
+              composerProviderState.composerFrameClassName,
+              "max-sm:group-has-data-[pending-user-input-expand=expanded]/composer-surface:rounded-t-none",
+            ),
+          )}
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
         >
