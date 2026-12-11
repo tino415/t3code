@@ -24,6 +24,14 @@ Turn on **Settings → Appearance → Render math** (per device) to render LaTeX
 - Currency like `$5 and $10` stays plain text; use `\$` to escape other literal dollar signs.
 - Copying a formula or exporting a table preserves the raw TeX. The composer and sent prompts do not typeset math.
 
+## Side panel
+
+**Settings → General → Side panel** chooses where the right panel opens on a wide window:
+**Beside chat**, **Fullscreen**, which opens it maximized, or **Modal**, which shows it over the chat
+until you click outside it, press Esc, or press the panel shortcut. On Modal, a tab an agent opens
+waits in the panel instead of covering the chat, and a dot on the panel button shows it. Narrow
+windows always open the panel as a sheet. The choice is saved on each device.
+
 ## Motion
 
 Sidebars, the right panel, and the terminal drawer open immediately by default. Adjust **Settings → Appearance → Panel animations** (0–400 ms) to enable transitions, unless OS reduced motion is enabled.

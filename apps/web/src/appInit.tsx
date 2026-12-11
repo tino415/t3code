@@ -58,6 +58,8 @@ import {
   syncDocumentWindowControlsOverlayClass,
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
+import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "./rightPanelLayout";
+import { useRightPanelStore } from "./rightPanelStore";
 import { getRouter, type AppRouter } from "./router";
 import { useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -137,6 +139,20 @@ function startClientAppearance(): void {
   };
   subscribeClientSettings(apply);
   subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, apply);
+  apply();
+}
+
+/** Agents open panel tabs whatever route is showing, so the store tracks the presentation for the page. */
+function startRightPanelPresentationSync(): void {
+  const narrow = window.matchMedia(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
+  const apply = () =>
+    useRightPanelStore
+      .getState()
+      .setRightPanelPresentation(
+        narrow.matches ? "inline" : getClientSettings().rightPanelPresentation,
+      );
+  subscribeClientSettings(apply);
+  narrow.addEventListener("change", apply);
   apply();
 }
 
@@ -295,6 +311,7 @@ export function startAppServices(): AppRouter {
   guardDomAgainstPageTranslation();
 
   startClientAppearance();
+  startRightPanelPresentationSync();
   startI18n();
   void whenLocaleReady().then(() => startDocumentTitle(router));
   startKeybindingsUpdateToasts();
