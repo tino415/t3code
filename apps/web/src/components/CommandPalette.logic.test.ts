@@ -7,7 +7,9 @@ import {
   buildNestedSearchItems,
   resolveCommandPaletteProject,
   buildThreadActionItems,
+  buildThreadListGroups,
   buildLinkedThreadActionItems,
+  threadListStatusGroupOf,
   filterPinnedBrowseEntries,
   filterCommandPaletteGroups,
   reduceCommandPaletteUiState,
@@ -106,6 +108,8 @@ describe("reduceCommandPaletteUiState", () => {
       openIntent: { kind: "add-project" },
       session: 2,
     });
+    state = reduceCommandPaletteUiState(state, { _tag: "OpenThreads" });
+    expect(state).toMatchObject({ open: true, openIntent: { kind: "threads" }, session: 3 });
   });
 });
 
@@ -774,6 +778,100 @@ describe("buildThreadActionItems", () => {
     expect(groups[0]?.items.map((item) => item.value)).toEqual([
       "thread:environment-local:word-fresh",
       "thread:environment-local:prefix-stale",
+    ]);
+  });
+});
+
+describe("buildThreadListGroups", () => {
+  const runtime = (
+    status: NonNullable<Thread["runtime"]>["status"],
+    lastErrorClass?: "usage_limit",
+  ): Thread["runtime"] => ({
+    status,
+    activeRunId: null,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerName: "Codex",
+    lastError: null,
+    updatedAt: "2026-03-01T00:00:00.000Z",
+    ...(lastErrorClass ? { lastErrorClass } : {}),
+  });
+  const completedRun = (completedAt: string): NonNullable<Thread["latestRun"]> => ({
+    runId: "run-1" as never,
+    status: "completed",
+    assistantMessageId: null,
+    requestedAt: completedAt,
+    startedAt: completedAt,
+    completedAt,
+  });
+  const usedOn = (day: number) => `2026-03-${String(day).padStart(2, "0")}T00:00:00.000Z`;
+  const thread = (id: string, day: number, overrides: Partial<Thread> = {}) =>
+    makeThread({
+      id: ThreadId.make(id),
+      title: id,
+      latestUserMessageAt: usedOn(day),
+      ...overrides,
+    });
+  const listedGroups = (threads: ReadonlyArray<Thread>, query = "") =>
+    buildThreadListGroups({
+      threads: buildThreadActionItems({
+        threads,
+        projectByKey: new Map(),
+        icon: null,
+        runThread: async () => undefined,
+      }).map((item, index) => ({
+        item,
+        status: threadListStatusGroupOf(threads[index]!, usedOn(20)),
+      })),
+      query,
+      now: Date.parse(usedOn(20)),
+    }).map((group) => [group.label, group.items.map((item) => item.title)]);
+
+  it("lists every status in order, the most recently used first inside a group", () => {
+    expect(
+      listedGroups([
+        thread("idle", 9),
+        thread("snoozed-unread", 9, {
+          snoozedUntil: usedOn(21),
+          latestRun: completedRun(usedOn(10)),
+          lastVisitedAt: usedOn(9),
+        }),
+        thread("settled-working", 9, { settledOverride: "settled", runtime: runtime("running") }),
+        thread("waiting", 9, { runtime: runtime("idle") }),
+        thread("working", 9, { runtime: runtime("running") }),
+        thread("done-unread", 9, {
+          latestRun: completedRun(usedOn(10)),
+          lastVisitedAt: usedOn(9),
+        }),
+        thread("failed", 9, { runtime: runtime("failed") }),
+        thread("approval-older", 2, { hasPendingApprovals: true }),
+        thread("limited-newer", 8, { runtime: runtime("failed", "usage_limit") }),
+      ]),
+    ).toEqual([
+      ["Needs you", ["limited-newer", "approval-older"]],
+      ["Failed", ["failed"]],
+      ["Done unread", ["done-unread"]],
+      ["Working", ["working"]],
+      ["Waiting", ["waiting"]],
+      ["Idle", ["idle"]],
+      ["Snoozed", ["snoozed-unread"]],
+      ["Settled", ["settled-working"]],
+    ]);
+  });
+
+  it("filters by the query and keeps the status groups and their order", () => {
+    expect(
+      listedGroups(
+        [
+          thread("fix login", 9),
+          thread("fix logout old", 3, { runtime: runtime("running") }),
+          thread("docs", 9, { runtime: runtime("running") }),
+          thread("fix logout new", 5, { runtime: runtime("running") }),
+        ],
+        "fix",
+      ),
+    ).toEqual([
+      ["Working", ["fix logout new", "fix logout old"]],
+      ["Idle", ["fix login"]],
     ]);
   });
 });

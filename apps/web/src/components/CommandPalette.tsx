@@ -66,6 +66,7 @@ import {
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -182,6 +183,8 @@ import {
   browseInputEndPaddingClass,
   buildBrowseGroups,
   buildRootGroups,
+  buildThreadListGroups,
+  threadListStatusGroupOf,
   buildLinkedThreadActionItems,
   buildCommandPaletteRows,
   enumerateCommandPaletteItems,
@@ -250,6 +253,7 @@ import { settingsForThisPlatform, SETTINGS_SECTION_LABELS } from "./settings/set
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
@@ -266,6 +270,7 @@ import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
+const THREADS_VIEW_GROUP = "threads";
 
 /** The submenu an open intent starts in; its groups resolve while rendering. */
 function openIntentView(intent: CommandPaletteOpenIntent | null): CommandPaletteView | null {
@@ -285,10 +290,19 @@ function openIntentView(intent: CommandPaletteOpenIntent | null): CommandPalette
         addonIcon: <PaletteIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: "themes", label: "Change theme", items: [] }],
       };
+    case "threads":
+      return threadsView();
     case "search":
     case undefined:
       return null;
   }
+}
+
+function threadsView(): CommandPaletteView {
+  return {
+    addonIcon: <MessagesSquareIcon className={ADDON_ICON_CLASS} />,
+    groups: [{ value: THREADS_VIEW_GROUP, label: "Threads", items: [] }],
+  };
 }
 
 const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
@@ -1539,6 +1553,14 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  actionItems.push({
+    kind: "submenu",
+    value: "action:threads",
+    searchTerms: ["threads", "status", "list", "sidebar", "needs you", "working"],
+    title: "Threads",
+    icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+    ...threadsView(),
+  });
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);
 
@@ -1717,44 +1739,61 @@ function OpenCommandPaletteDialog(props: {
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;
-  const filteredGroups = filterCommandPaletteGroups({
-    activeGroups,
-    query: deferredQuery,
-    isInSubmenu: currentView !== null,
-    ...(deferredQuery.trim().length > 0
-      ? {
-          allOptions: {
-            rootGroups,
-            nestedItems: buildNestedSearchItems(actionItems, deferredQuery),
-          },
-        }
-      : {}),
-    projectSearchItems: projectSearchItems,
-    settingsSearchItems,
-    threadSearchItems:
-      isLinkedThreadSearch && linkedThreadSearch?.linkedThreads
-        ? buildLinkedThreadActionItems({
-            ...linkedThreadSearch.linkedThreads,
-            threads: visibleLinkedThreads(
-              linkedThreadSearch.linkedThreads.threads,
-              linkedThreadSearch.linkedThreads.environmentId,
-              linkedThreadRefs,
-              hiddenKeys,
-              hidingAnywhere,
-            ),
-            query: linkedThreadSearch.query,
-            icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
-            runThread: async (thread) => {
-              await navigate({
-                to: "/$environmentId/$threadId",
-                params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
-              });
-            },
-          })
-        : allThreadItems,
-    threadMessageItems: isLinkedThreadSearch ? [] : threadMessageItems,
-    now: searchNow,
-  });
+  const isThreadsView = currentView?.groups[0]?.value === THREADS_VIEW_GROUP;
+  function threadListEntries() {
+    const now = new Date(searchNow).toISOString();
+    const threadByValue = new Map<string, (typeof threads)[number]>(
+      threads.map((thread) => [`thread:${thread.environmentId}:${thread.id}`, thread] as const),
+    );
+    return allThreadItems.flatMap((item) => {
+      const thread = threadByValue.get(item.value);
+      return thread ? [{ item, status: threadListStatusGroupOf(thread, now) }] : [];
+    });
+  }
+  const filteredGroups = isThreadsView
+    ? buildThreadListGroups({
+        threads: threadListEntries(),
+        query: deferredQuery,
+        now: searchNow,
+      })
+    : filterCommandPaletteGroups({
+        activeGroups,
+        query: deferredQuery,
+        isInSubmenu: currentView !== null,
+        ...(deferredQuery.trim().length > 0
+          ? {
+              allOptions: {
+                rootGroups,
+                nestedItems: buildNestedSearchItems(actionItems, deferredQuery),
+              },
+            }
+          : {}),
+        projectSearchItems: projectSearchItems,
+        settingsSearchItems,
+        threadSearchItems:
+          isLinkedThreadSearch && linkedThreadSearch?.linkedThreads
+            ? buildLinkedThreadActionItems({
+                ...linkedThreadSearch.linkedThreads,
+                threads: visibleLinkedThreads(
+                  linkedThreadSearch.linkedThreads.threads,
+                  linkedThreadSearch.linkedThreads.environmentId,
+                  linkedThreadRefs,
+                  hiddenKeys,
+                  hidingAnywhere,
+                ),
+                query: linkedThreadSearch.query,
+                icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+                runThread: async (thread) => {
+                  await navigate({
+                    to: "/$environmentId/$threadId",
+                    params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
+                  });
+                },
+              })
+            : allThreadItems,
+        threadMessageItems: isLinkedThreadSearch ? [] : threadMessageItems,
+        now: searchNow,
+      });
 
   const handleAddProjectForEnvironment = async (input: {
     readonly environmentId: EnvironmentId;
@@ -2823,19 +2862,24 @@ function OpenCommandPaletteDialog(props: {
                   willCreateProjectPath,
                   hasHighlightedBrowseItem,
                 })
-              : undefined,
-        placeholder: inputPlaceholder,
+              : isThreadsView
+                ? "*:data-[slot=autocomplete-input]:ps-26! sm:*:data-[slot=autocomplete-input]:ps-26!"
+                : undefined,
+        placeholder: isThreadsView ? "Search threads..." : inputPlaceholder,
         ...(isSubmenu
           ? {
               startAddon: (
-                <button
-                  type="button"
-                  className="flex cursor-pointer items-center"
-                  aria-label="Back"
-                  onClick={popView}
-                >
-                  <ArrowLeftIcon />
-                </button>
+                <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="flex cursor-pointer items-center"
+                    aria-label="Back"
+                    onClick={popView}
+                  >
+                    <ArrowLeftIcon />
+                  </button>
+                  {isThreadsView ? <Badge variant="secondary">Threads</Badge> : null}
+                </span>
               ),
             }
           : isBrowsing
