@@ -23924,5 +23924,18 @@
   "c92bbabf1eecd3d7": "Solicitudes de acceso a T3 Connect",
   "af82430ae1f4707a": "Recibe una notificación cuando una máquina solicite unirse. Si descartas la notificación o rechazas la solicitud, se silenciarán las notificaciones durante 24 horas.",
   "01a419e11bbdf6df": "Añadir máquina",
-  "db97f5806fa2df30": "Nombre declarado"
+  "db97f5806fa2df30": "Nombre declarado",
+  "a7815245f8eceada": "Expand the question",
+  "baa6ccbf1df92ebc": "Modal",
+  "c37ebfdc28b35fde": "Beside chat",
+  "c7fe24332fc198f9": "Command Palette: Next",
+  "daf8e23cb67f8b5c": "Where files, diffs, browsers and terminals open on a wide window. Narrow windows always use a sheet.",
+  "dcbb58c76e4dea0e": "Command Palette: Previous",
+  "e76a07e8862322b1": "Reset side panel to default",
+  "34803d3b77414328": "Fullscreen",
+  "5ea120355d15ef68": "Toggle right panel, a tab is waiting",
+  "6a1031cbaf854893": ["A tab is waiting. Toggle right panel (", ["shortcut"], ")"],
+  "666bf73950805dda": "Shrink the question",
+  "85c96cb906e8fcc2": "right panel modal fullscreen maximized beside chat inline files documents",
+  "9d71b6272eba19c3": "A tab is waiting. Toggle right panel"
 }

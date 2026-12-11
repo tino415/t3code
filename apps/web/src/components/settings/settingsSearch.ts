@@ -919,6 +919,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("timestamp clock locale system browser os 12 hour 24 hour")],
   },
   {
+    id: "side-panel",
+    title: msg("Side panel"),
+    to: "/settings/general",
+    searchTerms: [msg("right panel modal fullscreen maximized beside chat inline files documents")],
+  },
+  {
     id: "response-streaming",
     title: msg("Response streaming"),
     to: "/settings/threads",

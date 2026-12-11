@@ -35,6 +35,7 @@ export interface PanelLayoutControlsProps {
   threadPanelShortcutLabel: string | null;
   rightPanelAvailable: boolean;
   rightPanelOpen: boolean;
+  rightPanelTabWaiting?: boolean;
   rightPanelShortcutLabel: string | null;
   rightPanelUnavailableLabel?: string;
   onToggleTerminal: () => void;
@@ -55,6 +56,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   threadPanelShortcutLabel,
   rightPanelAvailable,
   rightPanelOpen,
+  rightPanelTabWaiting = false,
   rightPanelShortcutLabel,
   rightPanelUnavailableLabel,
   onToggleTerminal,
@@ -133,14 +135,18 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           label={
             rightPanelAvailable
               ? rightPanelShortcutLabel
-                ? gt`Toggle right panel (${{ shortcut: rightPanelShortcutLabel }})`
-                : gt`Toggle right panel`
+                ? rightPanelTabWaiting
+                  ? gt`A tab is waiting. Toggle right panel (${{ shortcut: rightPanelShortcutLabel }})`
+                  : gt`Toggle right panel (${{ shortcut: rightPanelShortcutLabel }})`
+                : rightPanelTabWaiting
+                  ? gt`A tab is waiting. Toggle right panel`
+                  : gt`Toggle right panel`
               : (rightPanelUnavailableLabel ?? gt`Right panel is unavailable`)
           }
           side="bottom"
         >
           <Toggle
-            className="shrink-0 [-webkit-app-region:no-drag]"
+            className="relative shrink-0 [-webkit-app-region:no-drag]"
             pressed={rightPanelOpen}
             onPointerDown={() => {
               // The press moves focus onto this button, so read where it was first.
@@ -157,13 +163,24 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
               onToggleRightPanel();
               if (shouldFocusChat) requestWorkspaceContentFocus(ownerDocument);
             }}
-            aria-label={gt`Toggle right panel`}
+            aria-label={
+              rightPanelTabWaiting
+                ? gt`Toggle right panel, a tab is waiting`
+                : gt`Toggle right panel`
+            }
             data-right-panel-toggle
             variant="ghost"
             size="sm"
             disabled={!rightPanelAvailable}
           >
             <PanelRightIcon className="size-4" />
+            {rightPanelTabWaiting ? (
+              <span
+                aria-hidden
+                data-right-panel-tab-waiting
+                className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
+              />
+            ) : null}
           </Toggle>
         </SharedTooltipTrigger>
       ) : null}
