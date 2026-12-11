@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { RightPanelPresentation } from "@t3tools/contracts/settings";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -172,6 +173,8 @@ export interface ThreadRightPanelState {
   surfaces: RightPanelSurface[];
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
+  /** The tab an automatic open added while a modal panel stayed hidden. */
+  waitingSurfaceId?: string;
   proactiveDiffTurnId?: RunId;
   proactiveSubagentsKey?: string;
   proactivePullRequestsKey?: string;
@@ -184,6 +187,9 @@ export interface ThreadPanelVisibility {
 
 interface RightPanelStoreState {
   byThreadKey: Record<string, ThreadRightPanelState>;
+  /** Where the panel shows on this device; narrow layouts count as "inline". */
+  rightPanelPresentation: RightPanelPresentation;
+  setRightPanelPresentation: (presentation: RightPanelPresentation) => void;
   pendingMaximizeThreadKey: string | null;
   requestMaximize: (ref: ScopedThreadRef) => void;
   consumeMaximizeRequest: (ref: ScopedThreadRef) => boolean;
@@ -572,13 +578,42 @@ type RightPanelStoreData = Pick<
   "byThreadKey" | "threadPanelVisibilityByThreadKey"
 >;
 
+type ThreadUpdater = (current: ThreadRightPanelState) => ThreadRightPanelState;
+
+const shownAs =
+  (presentation: RightPanelPresentation, updater: ThreadUpdater): ThreadUpdater =>
+  (current) => {
+    const next = updater(current);
+    if (current.isOpen || !next.isOpen) return next;
+    const { waitingSurfaceId: _waitingSurfaceId, maximized, ...shown } = next;
+    if (presentation === "fullscreen") return { ...shown, maximized: true };
+    // A maximize left from Fullscreen would otherwise replace the modal with the maximized panel.
+    if (presentation === "modal" || maximized === undefined) return shown;
+    return { ...shown, maximized };
+  };
+
+const heldBehindModal =
+  (updater: ThreadUpdater): ThreadUpdater =>
+  (current) => {
+    const next = updater(current);
+    if (current.isOpen || !next.isOpen) return next;
+    const hidden = { ...next, isOpen: false };
+    return next.activeSurfaceId === null
+      ? hidden
+      : { ...hidden, waitingSurfaceId: next.activeSurfaceId };
+  };
+
 const updateThread = (
-  state: RightPanelStoreData,
+  state: RightPanelStoreData & Pick<RightPanelStoreState, "rightPanelPresentation">,
   threadKey: string,
-  updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
+  updater: ThreadUpdater,
 ): RightPanelStoreData => {
   const current = state.byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
-  const byThreadKey = updateThreadStateMap(state.byThreadKey, threadKey, updater);
+  const byThreadKey = updateThreadStateMap(
+    state.byThreadKey,
+    threadKey,
+    shownAs(state.rightPanelPresentation, updater),
+  );
   const next = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
   let threadPanelVisibilityByThreadKey = state.threadPanelVisibilityByThreadKey;
 
@@ -605,10 +640,13 @@ const updateThread = (
 const automaticUpdate = (
   state: RightPanelStoreState,
   threadKey: string,
-  updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
-): Partial<RightPanelStoreState> => ({
-  ...updateThread(state, threadKey, updater),
-});
+  updater: ThreadUpdater,
+): Partial<RightPanelStoreState> =>
+  updateThread(
+    state,
+    threadKey,
+    state.rightPanelPresentation === "modal" ? heldBehindModal(updater) : updater,
+  );
 
 // A side chat pane has no panel of its own, so its panel actions open in its parent's panel.
 const panelHosts = new Map<string, ScopedThreadRef>();
@@ -1084,6 +1122,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
   persist(
     (set, get) => ({
       byThreadKey: {},
+      rightPanelPresentation: "inline",
+      setRightPanelPresentation: (rightPanelPresentation) => {
+        if (get().rightPanelPresentation !== rightPanelPresentation)
+          set({ rightPanelPresentation });
+      },
       pendingMaximizeThreadKey: null,
       requestMaximize: (ref) => set({ pendingMaximizeThreadKey: scopedThreadKey(ref) }),
       consumeMaximizeRequest: (ref) => {
@@ -1250,15 +1293,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         }),
       closeStoppedDevice: (environmentId, device) => {
         const closing = new Set([deviceSurfaceId(device)]);
-        set((state) =>
-          Object.keys(state.byThreadKey)
-            .filter((key) => parseScopedThreadKey(key)?.environmentId === environmentId)
-            .reduce<RightPanelStoreData>(
-              (next, key) =>
-                updateThread(next, key, (current) => withoutSurfaces(current, closing)),
-              state,
-            ),
-        );
+        set((state) => {
+          const next = { ...state };
+          for (const key of Object.keys(state.byThreadKey)) {
+            if (parseScopedThreadKey(key)?.environmentId !== environmentId) continue;
+            Object.assign(
+              next,
+              updateThread(next, key, (current) => withoutSurfaces(current, closing)),
+            );
+          }
+          return next;
+        });
       },
       renameDevice: (ref, surfaceId, title, fallback) =>
         set((state) =>
@@ -1932,6 +1977,10 @@ export function selectThreadRightPanelState(
 
 export function isRightPanelOpen(ref: ScopedThreadRef | null): boolean {
   return selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).isOpen;
+}
+
+export function hasWaitingRightPanelTab(state: ThreadRightPanelState): boolean {
+  return state.surfaces.some((surface) => surface.id === state.waitingSurfaceId);
 }
 
 function selectThreadPanelVisibility(
