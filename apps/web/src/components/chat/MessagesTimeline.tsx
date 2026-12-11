@@ -143,6 +143,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
+import { stopSpeakingInThread } from "./readAloud";
 
 function timelineListStateFor(identity: string): {
   readonly identity: string;
@@ -417,6 +418,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   historyControls,
 }: MessagesTimelineProps) {
   const listIdentityKey = displayThreadKey ?? routeThreadKey;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops speechSynthesis, an outside system, so no reply keeps playing without its Stop button
+  useEffect(() => () => stopSpeakingInThread(routeThreadKey), [routeThreadKey]);
   // Snapshot restore positions on identity changes; ongoing scroll writes must not move them.
   // Find open at the opening is part of the snapshot: opening find later
   // announces its own navigation (threadFindStore's announceOpening).

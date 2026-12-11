@@ -14,6 +14,8 @@ import { ChangedFilesCard } from "./ChangedFilesTree";
 import { useFileContextMenuHandler } from "../../fileContextMenu";
 import { useAssistantMessageText, useProject, useThreadShell } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { MessageReadAloudButton } from "./MessageReadAloudButton";
+import { useIsSpeakingMessage } from "./readAloud";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -165,12 +167,13 @@ function AssistantMessageMeta({
   alwaysVisible?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
+  const speaking = useIsSpeakingMessage(ctx.routeThreadKey, message.id);
 
   return (
     <div
       className={cn(
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
+        alwaysVisible || speaking
           ? "opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
         className,
@@ -181,7 +184,7 @@ function AssistantMessageMeta({
           {projectedItem.item.status}
         </span>
       ) : null}
-      <AssistantCopyButton
+      <AssistantTextActions
         message={message}
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
@@ -203,7 +206,7 @@ function AssistantMessageMeta({
   );
 }
 
-function AssistantCopyButton({
+function AssistantTextActions({
   message,
   showCopyButton,
   streaming,
@@ -212,6 +215,7 @@ function AssistantCopyButton({
   showCopyButton: boolean;
   streaming: boolean;
 }) {
+  const ctx = use(TimelineRowCtx);
   const assistantCopyState = resolveAssistantMessageCopyState({
     text: message.text ?? null,
     showCopyButton,
@@ -222,7 +226,13 @@ function AssistantCopyButton({
     return null;
   }
 
-  return <MessageCopyButton text={assistantCopyState.text ?? ""} variant="ghost" />;
+  const text = assistantCopyState.text ?? "";
+  return (
+    <>
+      <MessageCopyButton text={text} variant="ghost" />
+      <MessageReadAloudButton threadKey={ctx.routeThreadKey} messageId={message.id} text={text} />
+    </>
+  );
 }
 
 export function ProposedPlanTimelineRow({
