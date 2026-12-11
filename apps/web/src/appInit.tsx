@@ -45,6 +45,8 @@ import {
   syncDocumentWindowControlsOverlayClass,
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
+import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "./rightPanelLayout";
+import { useRightPanelStore } from "./rightPanelStore";
 import { getRouter, type AppRouter } from "./router";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { primaryServerConfigAtom } from "./state/server";
@@ -116,6 +118,20 @@ function startClientAppearance(): void {
   apply();
 }
 
+/** Agents open panel tabs whatever route is showing, so the store tracks the presentation for the page. */
+function startRightPanelPresentationSync(): void {
+  const narrow = window.matchMedia(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
+  const apply = () =>
+    useRightPanelStore
+      .getState()
+      .setRightPanelPresentation(
+        narrow.matches ? "inline" : getClientSettings().rightPanelPresentation,
+      );
+  subscribeClientSettings(apply);
+  narrow.addEventListener("change", apply);
+  apply();
+}
+
 function startDocumentTitle(): void {
   appAtomRegistry.subscribe(
     primaryServerConfigAtom,
@@ -179,6 +195,7 @@ export function startAppServices(): AppRouter {
   installDesktopPasteAsText(window.desktopBridge, window);
 
   startClientAppearance();
+  startRightPanelPresentationSync();
   startDocumentTitle();
   startEnvironmentThemeRepaint();
   startBrowserChromeThemeSync(router);

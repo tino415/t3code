@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { useClosedViewStore } from "./closedViewStore";
 import { reopenClosedView } from "./reopenClosedView";
 import {
+  hasWaitingRightPanelTab,
   hostRightPanel,
   migratePersistedRightPanelState,
   pullRequestSurface,
@@ -26,6 +27,7 @@ beforeEach(() => {
     threadPanelVisibilityByThreadKey: {},
     userActionRevisionByThreadKey: {},
     closeRevisionByThreadKey: {},
+    rightPanelPresentation: "inline",
   });
 });
 
@@ -501,6 +503,56 @@ describe("rightPanelStore", () => {
     expect(selectThreadRightPanelState(byThreadKey, refA).maximized).toBe(true);
     expect(selectThreadRightPanelState(byThreadKey, refB).maximized).toBeUndefined();
     expect(store.getUserActionRevision(refA)).toBe(revision);
+  });
+
+  it("keeps an agent-opened tab waiting behind a hidden modal panel until it is shown", () => {
+    const store = useRightPanelStore.getState();
+    const thread = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.setRightPanelPresentation("modal");
+    store.openDevice(
+      refA,
+      { hostId: "nucbox", deviceId: "emulator-5580", name: "Pixel", platform: "android" },
+      true,
+    );
+
+    expect(thread().isOpen).toBe(false);
+    expect(hasWaitingRightPanelTab(thread())).toBe(true);
+    expect(thread().surfaces.map((surface) => surface.id)).toEqual(["device:nucbox:emulator-5580"]);
+
+    store.show(refA);
+    expect(thread().isOpen).toBe(true);
+    expect(hasWaitingRightPanelTab(thread())).toBe(false);
+    expect(thread().activeSurfaceId).toBe("device:nucbox:emulator-5580");
+
+    store.openFile(refA, "src/app.ts");
+    store.close(refA);
+    store.reconcileBrowserSurfaces(refA, ["agent-browser"]);
+    store.revealSurface(refA, "browser:agent-browser");
+    expect(hasWaitingRightPanelTab(thread())).toBe(true);
+    store.reconcileBrowserSurfaces(refA, []);
+    expect(hasWaitingRightPanelTab(thread())).toBe(false);
+  });
+
+  it("maximizes a fullscreen panel each time it is shown from hidden", () => {
+    const store = useRightPanelStore.getState();
+    store.setRightPanelPresentation("fullscreen");
+    const maximized = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).maximized;
+
+    store.openFile(refA, "src/app.ts");
+    expect(maximized()).toBe(true);
+    store.setMaximized(refA, false);
+    store.openFile(refA, "src/other.ts");
+    expect(maximized()).toBeUndefined();
+    store.close(refA);
+    store.show(refA);
+    expect(maximized()).toBe(true);
+
+    store.close(refA);
+    store.setRightPanelPresentation("modal");
+    store.show(refA);
+    expect(maximized()).toBeUndefined();
   });
 
   it("restores a saved maximized panel during migration", () => {

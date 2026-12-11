@@ -558,6 +558,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["timestamp clock locale system browser os 12 hour 24 hour"],
   },
   {
+    id: "side-panel",
+    title: "Side panel",
+    to: "/settings/general",
+    searchTerms: ["right panel modal fullscreen maximized beside chat inline files documents"],
+  },
+  {
     id: "response-streaming",
     title: "Response streaming",
     to: "/settings/threads",
