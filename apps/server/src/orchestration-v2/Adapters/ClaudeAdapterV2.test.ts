@@ -17641,6 +17641,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     }),
     memberAssistantLine("line-thinking", "msg_a1", [
       { type: "thinking", thinking: "List the files first.", signature: "sig" },
+      {
+        type: "thinking",
+        thinking: "Listing the files now.",
+        signature: "CAQS1woKEQgUGAI4AUIJbmFycmF0aW9u",
+      },
     ]),
     memberAssistantLine("line-bash", "msg_a1", [
       { type: "tool_use", id: "toolu_a1_ls", name: "Bash", input: { command: "ls" } },
@@ -17704,12 +17709,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.deepEqual(latestMemberThreadItems(harness.events, threadId).map(describeItem), [
             "user_message",
             "reasoning: List the files first.",
+            "assistant_message",
             "command completed: README.md",
             "assistant_message",
           ]);
           assert.deepEqual(
             threadMessages(harness.events, threadId).map((event) => event.message.text),
-            ["Reply with exactly: A1", "A1 found README.md"],
+            ["Reply with exactly: A1", "Listing the files now.", "A1 found README.md"],
           );
           assert.deepEqual(reads.at(-1), {
             startOffset: 0,
@@ -17766,7 +17772,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           );
           assert.deepEqual(
             threadMessages(harness.events, threadId).map((event) => event.message.text),
-            ["Reply with exactly: A1", "A1 found README.md"],
+            ["Reply with exactly: A1", "Listing the files now.", "A1 found README.md"],
             "the settled member adds no second copy of its answer",
           );
           yield* Queue.offer(
@@ -17939,6 +17945,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.deepEqual(latestMemberThreadItems(harness.events, threadId).map(describeItem), [
             "user_message",
             "reasoning: List the files first.",
+            "assistant_message",
             "command completed: README.md",
             "assistant_message",
           ]);

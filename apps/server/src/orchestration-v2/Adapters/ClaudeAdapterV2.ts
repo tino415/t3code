@@ -7201,10 +7201,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           at: DateTime.Utc,
         ) {
           const thinking = message.message.content.flatMap((block) =>
-            block.type === "thinking" && block.thinking.trim().length > 0 ? [block.thinking] : [],
+            block.type === "thinking" && block.thinking.trim().length > 0 ? [block] : [],
           );
-          for (const [index, text] of thinking.entries()) {
+          for (const [index, { thinking: text, signature }] of thinking.entries()) {
             const nativeItemId = `${message.uuid}:thinking:${index}`;
+            if (claudeThinkingBlockKind(signature) === "narration") {
+              yield* emitSubagentConversationMessage({
+                nativeItemId,
+                threadId: target.childThreadId,
+                rootNodeId: target.childRootNodeId,
+                role: "assistant",
+                text,
+                ordinal: target.nextOrdinal(),
+                now: at,
+              });
+              continue;
+            }
             yield* emitProviderEvent({
               type: "turn_item.updated",
               driver: CLAUDE_PROVIDER,
