@@ -5484,6 +5484,117 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
+  const plan = "Planning the check";
+  const update = "Found it: the memory file is the cause.";
+  const narration = "CAQS1woKEQgUGAI4AUIJbmFycmF0aW9u";
+  const thought = "CAQSlQoKEAgUGAI4AUIIdGhpbmtpbmcS";
+  it.effect.each([
+    { model: "claude-opus-5-5", blocks: [[update, narration]], expected: ["assistant_message"] },
+    { model: "claude-opus-5-5", blocks: [[plan, thought]], expected: ["reasoning"] },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [plan, thought],
+        [update, narration],
+      ],
+      expected: ["reasoning", "assistant_message"],
+    },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [plan, thought],
+        [update, thought],
+      ],
+      expected: ["reasoning", "reasoning"],
+    },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [update, narration],
+        [plan, thought],
+      ],
+      expected: ["assistant_message", "reasoning"],
+    },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [plan, "sig"],
+        [update, "sig"],
+      ],
+      expected: ["reasoning", "assistant_message"],
+    },
+    {
+      model: "claude-sonnet-4-6",
+      blocks: [
+        [plan, "sig"],
+        [update, "sig"],
+      ],
+      expected: ["reasoning", "reasoning"],
+    },
+  ] as const)(
+    "shows $model thinking $blocks before a tool call as $expected",
+    ({ model, blocks, expected }) =>
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarness;
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("thinking-before-tool-attempt"),
+            text: "Check the memory file",
+            attachments: [],
+          }),
+        );
+        const snapshot = (uuid: string, content: ReadonlyArray<unknown>) =>
+          claudeSdkFrame({
+            type: "assistant",
+            uuid,
+            session_id: WAKE_NATIVE_SESSION,
+            parent_tool_use_id: null,
+            message: { id: "reply-message", model, content },
+          });
+        const frames = [
+          ...blocks.map(([thinking, signature], index) =>
+            snapshot(`thinking-snapshot-${index}`, [{ type: "thinking", thinking, signature }]),
+          ),
+          snapshot("tool-snapshot", [
+            { type: "tool_use", id: "tool-1", name: "Bash", input: { command: "ls" } },
+          ]),
+          makeResultFrame({ uuid: "thinking-before-tool-result", result: "" }),
+        ];
+        for (const frame of frames) yield* Queue.offer(harness.sdkMessages, frame);
+        yield* Queue.take(harness.terminalReceipts);
+        const latest = new Map(
+          harness.events.flatMap((event) =>
+            event.type === "turn_item.updated" &&
+            (event.turnItem.type === "reasoning" || event.turnItem.type === "assistant_message")
+              ? [[event.turnItem.id, event.turnItem] as const]
+              : [],
+          ),
+        );
+        const items = [...latest.values()];
+        assert.deepEqual(
+          items.map((item) => item.type),
+          [...expected],
+        );
+        assert.deepEqual(
+          items.map((item) => item.text),
+          blocks.map(([thinking]) => thinking),
+        );
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
   // regression: #15892 non-execution metadata is carried through, not guessed from result text
   it.effect.each(["cancelled", "denied", "permission_denied", undefined])(
     "preserves native tool non-execution metadata %s without inferring a denial from text",
