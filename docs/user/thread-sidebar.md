@@ -164,8 +164,10 @@ cannot drag threads, and the Working section is off. Each device keeps its own c
 Set **Settings → General → Thread list** to **Modal** on web and desktop to hide the sidebar.
 The sidebar shortcut (`mod+b`), the sidebar button and, in a phone browser, the swipe that opened
 the sidebar then open **Threads** in the command palette, which is also under **Threads** in
-`mod+k`. Threads are grouped by status, needing you first and settled last, with the most recently
-used first in each group. Type to filter them. Project folders, dragging and row menus are not
+`mod+k`. Threads are grouped by status: needing you, failed, done and unread, idle, working,
+waiting and snoozed, with the most recently used first in each group. Settled threads are hidden
+until you turn on **Show settled** in the list's footer; `mod+k` search still finds them. Type to
+filter the list. Project folders, dragging and row menus are not
 available in this mode; settle and pin threads with their shortcuts or from the command palette.
 Each device keeps its own choice.
 

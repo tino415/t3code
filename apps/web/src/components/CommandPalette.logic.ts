@@ -794,9 +794,9 @@ const THREAD_LIST_STATUS_GROUPS = [
   { value: "needs-you", label: "Needs you" },
   { value: "failed", label: "Failed" },
   { value: "done-unread", label: "Done unread" },
+  { value: "idle", label: "Idle" },
   { value: "working", label: "Working" },
   { value: "waiting", label: "Waiting" },
-  { value: "idle", label: "Idle" },
   { value: "snoozed", label: "Snoozed" },
   { value: "settled", label: "Settled" },
 ] as const;
@@ -837,6 +837,7 @@ export function buildThreadListGroups(input: {
   }>;
   readonly query: string;
   readonly now: number;
+  readonly showsSettled: boolean;
 }): CommandPaletteGroup[] {
   const normalizedQuery = foldSearchQuery(input.query);
   const matches =
@@ -852,6 +853,7 @@ export function buildThreadListGroups(input: {
   const recentUse = (item: CommandPaletteActionItem) =>
     item.threadSearch ? threadRecentUse(item.threadSearch) : 0;
   return THREAD_LIST_STATUS_GROUPS.flatMap(({ value, label }) => {
+    if (value === "settled" && !input.showsSettled) return [];
     const items = input.threads
       .filter(({ item, status }) => status === value && (matches?.has(item.value) ?? true))
       .map(({ item }) => item)

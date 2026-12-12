@@ -505,6 +505,7 @@ export const ClientSettingsSchema = Schema.Struct({
   threadListPresentation: ThreadListPresentation.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_THREAD_LIST_PRESENTATION)),
   ),
+  threadListShowsSettled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarProjectGroupingMode: SidebarProjectGroupingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE)),
   ),
@@ -1839,6 +1840,7 @@ export const ClientSettingsPatch = Schema.Struct({
   legacySidebarEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarWorkingShelfEnabled: Schema.optionalKey(Schema.Boolean),
   threadListPresentation: Schema.optionalKey(ThreadListPresentation),
+  threadListShowsSettled: Schema.optionalKey(Schema.Boolean),
   sidebarProjectGroupingMode: Schema.optionalKey(SidebarProjectGroupingMode),
   sidebarProjectGroupingOverrides: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, SidebarProjectGroupingMode),

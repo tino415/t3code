@@ -811,7 +811,7 @@ describe("buildThreadListGroups", () => {
       latestUserMessageAt: usedOn(day),
       ...overrides,
     });
-  const listedGroups = (threads: ReadonlyArray<Thread>, query = "") =>
+  const listedGroups = (threads: ReadonlyArray<Thread>, query = "", showsSettled = true) =>
     buildThreadListGroups({
       threads: buildThreadActionItems({
         threads,
@@ -824,54 +824,60 @@ describe("buildThreadListGroups", () => {
       })),
       query,
       now: Date.parse(usedOn(20)),
+      showsSettled,
     }).map((group) => [group.label, group.items.map((item) => item.title)]);
 
   it("lists every status in order, the most recently used first inside a group", () => {
-    expect(
-      listedGroups([
-        thread("idle", 9),
-        thread("snoozed-unread", 9, {
-          snoozedUntil: usedOn(21),
-          latestRun: completedRun(usedOn(10)),
-          lastVisitedAt: usedOn(9),
-        }),
-        thread("settled-working", 9, { settledOverride: "settled", runtime: runtime("running") }),
-        thread("waiting", 9, { runtime: runtime("idle") }),
-        thread("working", 9, { runtime: runtime("running") }),
-        thread("done-unread", 9, {
-          latestRun: completedRun(usedOn(10)),
-          lastVisitedAt: usedOn(9),
-        }),
-        thread("failed", 9, { runtime: runtime("failed") }),
-        thread("approval-older", 2, { hasPendingApprovals: true }),
-        thread("limited-newer", 8, { runtime: runtime("failed", "usage_limit") }),
-      ]),
-    ).toEqual([
+    const threads = [
+      thread("idle", 9),
+      thread("snoozed-unread", 9, {
+        snoozedUntil: usedOn(21),
+        latestRun: completedRun(usedOn(10)),
+        lastVisitedAt: usedOn(9),
+      }),
+      thread("settled-working", 9, { settledOverride: "settled", runtime: runtime("running") }),
+      thread("waiting", 9, { runtime: runtime("idle") }),
+      thread("working", 9, { runtime: runtime("running") }),
+      thread("done-unread", 9, {
+        latestRun: completedRun(usedOn(10)),
+        lastVisitedAt: usedOn(9),
+      }),
+      thread("failed", 9, { runtime: runtime("failed") }),
+      thread("approval-older", 2, { hasPendingApprovals: true }),
+      thread("limited-newer", 8, { runtime: runtime("failed", "usage_limit") }),
+    ];
+    const everyStatus = [
       ["Needs you", ["limited-newer", "approval-older"]],
       ["Failed", ["failed"]],
       ["Done unread", ["done-unread"]],
+      ["Idle", ["idle"]],
       ["Working", ["working"]],
       ["Waiting", ["waiting"]],
-      ["Idle", ["idle"]],
       ["Snoozed", ["snoozed-unread"]],
-      ["Settled", ["settled-working"]],
-    ]);
+    ];
+
+    expect(listedGroups(threads)).toEqual([...everyStatus, ["Settled", ["settled-working"]]]);
+    expect(listedGroups(threads, "", false)).toEqual(everyStatus);
   });
 
   it("filters by the query and keeps the status groups and their order", () => {
-    expect(
-      listedGroups(
-        [
-          thread("fix login", 9),
-          thread("fix logout old", 3, { runtime: runtime("running") }),
-          thread("docs", 9, { runtime: runtime("running") }),
-          thread("fix logout new", 5, { runtime: runtime("running") }),
-        ],
-        "fix",
-      ),
-    ).toEqual([
-      ["Working", ["fix logout new", "fix logout old"]],
+    const threads = [
+      thread("fix login", 9),
+      thread("fix logout old", 3, { runtime: runtime("running") }),
+      thread("docs", 9, { runtime: runtime("running") }),
+      thread("fix logout new", 5, { runtime: runtime("running") }),
+      thread("fix settled", 9, { settledOverride: "settled" }),
+      thread("docs settled", 9, { settledOverride: "settled" }),
+    ];
+    const unsettled = [
       ["Idle", ["fix login"]],
+      ["Working", ["fix logout new", "fix logout old"]],
+    ];
+
+    expect(listedGroups(threads, "fix", false)).toEqual(unsettled);
+    expect(listedGroups(threads, "fix", true)).toEqual([
+      ...unsettled,
+      ["Settled", ["fix settled"]],
     ]);
   });
 });

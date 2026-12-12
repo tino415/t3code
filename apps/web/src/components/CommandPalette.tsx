@@ -81,6 +81,7 @@ import { openThreadFind } from "./chat/threadFindStore";
 import {
   useDeferredValue,
   useEffect,
+  useId,
   useReducer,
   useRef,
   useState,
@@ -104,7 +105,7 @@ import {
   copyPromptLink,
   promptLinkRepositoryOf,
 } from "./promptLinks/copyPromptLink";
-import { useClientSettings } from "../hooks/useSettings";
+import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -254,6 +255,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Badge } from "./ui/badge";
+import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
@@ -1755,6 +1757,7 @@ function OpenCommandPaletteDialog(props: {
         threads: threadListEntries(),
         query: deferredQuery,
         now: searchNow,
+        showsSettled: clientSettings.threadListShowsSettled,
       })
     : filterCommandPaletteGroups({
         activeGroups,
@@ -2829,7 +2832,15 @@ function OpenCommandPaletteDialog(props: {
           ? "Select"
           : undefined;
 
-  const footerTrailing = canOpenProjectFromFileManager ? (
+  const footerTrailing = isThreadsView ? (
+    <ThreadListSettledSwitch
+      checked={clientSettings.threadListShowsSettled}
+      onCheckedChange={(checked) => {
+        clearTypedHighlight();
+        updateClientSettings({ threadListShowsSettled: checked });
+      }}
+    />
+  ) : canOpenProjectFromFileManager ? (
     <CommandFooterAction
       disabled={isPickingProjectFolder}
       onClick={() => {
@@ -2849,6 +2860,7 @@ function OpenCommandPaletteDialog(props: {
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label="Command palette"
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
+      loopFocus={!isThreadsView}
       footerActionLabel={footerActionLabel}
       footerTrailing={footerTrailing}
       inputAccessory={inputAccessory}
@@ -2951,10 +2963,43 @@ function OpenCommandPaletteDialog(props: {
                 ? {
                     emptyStateMessage: "Press Enter to create this folder and add it as a project.",
                   }
-                : isThreadSearchPending
-                  ? { emptyStateMessage: "Searching thread messages…" }
-                  : {})}
+                : isThreadsView && !clientSettings.threadListShowsSettled
+                  ? {
+                      emptyStateMessage:
+                        "No matching threads. Turn on Show settled to include settled threads.",
+                    }
+                  : isThreadSearchPending
+                    ? { emptyStateMessage: "Searching thread messages…" }
+                    : {})}
       />
     </CommandPaletteContent>
+  );
+}
+
+function ThreadListSettledSwitch(props: {
+  readonly checked: boolean;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  const labelId = useId();
+  return (
+    // A label would hand focus to the switch; the search input keeps it so the arrows still move the list.
+    <div
+      className="flex items-center gap-2 text-muted-foreground text-xs"
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <span
+        id={labelId}
+        className="cursor-pointer"
+        onClick={() => props.onCheckedChange(!props.checked)}
+      >
+        Show settled
+      </span>
+      <Switch
+        aria-labelledby={labelId}
+        checked={props.checked}
+        size="sm"
+        onCheckedChange={props.onCheckedChange}
+      />
+    </div>
   );
 }
