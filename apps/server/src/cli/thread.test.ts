@@ -1,8 +1,24 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { RunId, ThreadId } from "@t3tools/contracts";
+import * as NetService from "@t3tools/shared/Net";
+import { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as TestClock from "effect/testing/TestClock";
+import * as TestConsole from "effect/testing/TestConsole";
 
-import { readLatestMessages, type ThreadTools, titleFromMessage, waitForRun } from "./thread.ts";
+import { cli } from "../binCli.ts";
+import {
+  readLatestMessages,
+  ThreadServerNotRunningError,
+  type ThreadTools,
+  titleFromMessage,
+  waitForRun,
+} from "./thread.ts";
 
 const threadId = ThreadId.make("thread-1");
 const runId = RunId.make("run-1");
@@ -165,3 +181,38 @@ it("titles from a long first line without splitting an emoji", () => {
   const title = titleFromMessage(`${"a".repeat(78)}😀 and the rest of a long first line`);
   assert.strictEqual(title, `${"a".repeat(78)}…`);
 });
+
+it.effect("list --json logs nothing to stdout while it sweeps uploads and reads server state", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-thread-quiet-test-" });
+    const stateDir = path.join(baseDir, "userdata");
+    const attachmentsDir = path.join(stateDir, "attachments");
+    yield* fs.makeDirectory(attachmentsDir, { recursive: true });
+    // An abandoned upload makes config resolution log that it removed it.
+    const abandoned = path.join(attachmentsDir, "abandoned.part");
+    yield* fs.writeFileString(abandoned, "");
+    const jan2020Seconds = 1_577_836_800;
+    yield* fs.utimes(abandoned, jan2020Seconds, jan2020Seconds);
+    yield* TestClock.setTime((jan2020Seconds + 7 * 24 * 60 * 60) * 1000);
+    // An undecodable runtime state makes the command itself log a warning.
+    yield* fs.writeFileString(path.join(stateDir, "server-runtime.json"), "{");
+
+    const error = yield* Command.runWith(cli, { version: "0.0.0" })([
+      "thread",
+      "list",
+      "--json",
+      "--base-dir",
+      baseDir,
+    ]).pipe(Effect.flip);
+
+    assert.isFalse(yield* fs.exists(abandoned));
+    assert.deepEqual(yield* TestConsole.logLines, []);
+    assert.instanceOf(error, ThreadServerNotRunningError);
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, TestConsole.layer),
+    ),
+  ),
+);
