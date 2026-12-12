@@ -5559,6 +5559,120 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  const plan = "Planning the check";
+  const update = "Found it: the memory file is the cause.";
+  const narration = "CAQS1woKEQgUGAI4AUIJbmFycmF0aW9u";
+  const thought = "CAQSlQoKEAgUGAI4AUIIdGhpbmtpbmcS";
+  it.effect.each([
+    { model: "claude-opus-5-5", blocks: [[update, narration]], expected: ["assistant_message"] },
+    { model: "claude-opus-5-5", blocks: [[plan, thought]], expected: ["reasoning"] },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [plan, thought],
+        [update, narration],
+      ],
+      expected: ["reasoning", "assistant_message"],
+    },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [plan, thought],
+        [update, thought],
+      ],
+      expected: ["reasoning", "reasoning"],
+    },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [update, narration],
+        [plan, thought],
+      ],
+      expected: ["assistant_message", "reasoning"],
+    },
+    {
+      model: "claude-opus-5-5",
+      blocks: [
+        [plan, "sig"],
+        [update, "sig"],
+      ],
+      expected: ["reasoning", "assistant_message"],
+    },
+    {
+      model: "claude-sonnet-4-6",
+      blocks: [
+        [plan, "sig"],
+        [update, "sig"],
+      ],
+      expected: ["reasoning", "reasoning"],
+    },
+  ] as const)(
+    "shows $model thinking $blocks before a tool call as $expected",
+    ({ model, blocks, expected }) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        yield* h.startTurn("Check the memory file");
+        yield* h.claude.emitAll([
+          ...blocks.map(([thinking, signature]) =>
+            F.assistantText("", {
+              messageId: "reply-message",
+              model,
+              content: [{ type: "thinking", thinking, signature }],
+            }),
+          ),
+          F.assistantToolUse(
+            { id: "tool-1", name: "Bash", input: { command: "ls" } },
+            { messageId: "reply-message", model },
+          ),
+          F.result({ result: "" }),
+        ]);
+        yield* h.awaitTerminal(1);
+        const items = h.harness
+          .turnItems()
+          .filter((i) => i.type === "reasoning" || i.type === "assistant_message");
+        assert.deepEqual(
+          items.map((i) => i.type),
+          [...expected],
+        );
+        assert.deepEqual(
+          items.map((i) => i.text),
+          blocks.map(([thinking]) => thinking),
+        );
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("keeps an empty thinking block before narration from becoming empty chat text", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Check the memory file");
+      yield* h.claude.emitAll([
+        F.assistantText("", {
+          messageId: "reply-message",
+          model: "claude-opus-5-5",
+          content: [{ type: "thinking", thinking: "", signature: narration }],
+        }),
+        F.assistantText("", {
+          messageId: "reply-message",
+          model: "claude-opus-5-5",
+          content: [{ type: "thinking", thinking: update, signature: narration }],
+        }),
+        F.assistantToolUse(
+          { id: "tool-1", name: "Bash", input: { command: "ls" } },
+          { messageId: "reply-message", model: "claude-opus-5-5" },
+        ),
+        F.result({ result: "" }),
+      ]);
+      yield* h.awaitTerminal(1);
+      const items = h.harness
+        .turnItems()
+        .filter((i) => i.type === "reasoning" || i.type === "assistant_message");
+      assert.deepEqual(
+        items.map((i) => [i.type, i.text]),
+        [["assistant_message", update]],
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #17270 root text_delta frames stream into one item before the completed snapshot
   it.effect("streams Claude assistant text deltas before the completed snapshot", () =>
     Effect.gen(function* () {
