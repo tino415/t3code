@@ -10675,6 +10675,11 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
     }),
     memberAssistantLine("line-thinking", "msg_a1", [
       { type: "thinking", thinking: "List the files first.", signature: "sig" },
+      {
+        type: "thinking",
+        thinking: "Listing the files now.",
+        signature: "CAQS1woKEQgUGAI4AUIJbmFycmF0aW9u",
+      },
     ]),
     memberAssistantLine("line-bash", "msg_a1", [
       { type: "tool_use", id: "toolu_a1_ls", name: "Bash", input: { command: "ls" } },
@@ -11046,6 +11051,7 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
             assert.deepEqual(latestWfMemberItems(h, threadId).map(describeWfItem), [
               "user_message",
               "reasoning: List the files first.",
+              "assistant_message",
               "command completed: README.md",
               "assistant_message",
             ]);
@@ -11113,7 +11119,7 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
             assert.equal(wfMemberEvents(h, 1).at(-1)?.subagent.status, "completed");
             assert.deepEqual(
               wfThreadMessages(h, threadId).map((e) => e.message.text),
-              ["Reply with exactly: A1", "A1 found README.md"],
+              ["Reply with exactly: A1", "Listing the files now.", "A1 found README.md"],
             );
             yield* h.finishTurn();
           }),
@@ -11253,6 +11259,7 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
               assert.deepEqual(latestWfMemberItems(h, threadId).map(describeWfItem), [
                 "user_message",
                 "reasoning: List the files first.",
+                "assistant_message",
                 "command completed: README.md",
                 "assistant_message",
               ]);
