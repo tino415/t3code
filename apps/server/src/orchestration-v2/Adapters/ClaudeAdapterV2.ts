@@ -1832,12 +1832,21 @@ function textFromClaudeContent(content: SDKAssistantMessage["message"]["content"
   return content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 }
 
-// Claude 5.1+ emits at most one pre-tool text block as thinking; treat only a second consecutive thinking block as text.
+// Claude 5.1+ sends text written before a tool call as thinking. When the signature names no kind,
+// only a second consecutive thinking block before a tool call is treated as text.
 function claudeWritesUpdatesAsThinking(model: string): boolean {
   const match = /claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?!\d)/u.exec(model);
   if (match === null) return false;
   const major = Number(match[1]);
   return major > 5 || (major === 5 && Number(match[2] ?? 0) >= 1);
+}
+
+// The undocumented signature starts with the block's kind: "narration" for text the agent wrote, "thinking" for a thought.
+function claudeThinkingBlockKind(signature: string | undefined): "narration" | "thinking" | null {
+  const head = Buffer.from((signature ?? "").slice(0, 48), "base64");
+  if (head.includes("narration")) return "narration";
+  if (head.includes("thinking")) return "thinking";
+  return null;
 }
 
 // In SDK mode, /goal appears only in transcripts: command output names it and Stop hooks report unmet checks.
@@ -8694,15 +8703,25 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 ...(finalText ? { finalText } : {}),
                 emitEmpty: false,
               });
+              const kind = claudeThinkingBlockKind(block.signature);
+              if (kind === "narration" && completedText.trim()) {
+                yield* emitAssistantTextArtifacts({
+                  context,
+                  nativeItemId: itemId,
+                  text: completedText,
+                });
+              }
               const previous = context.reasoning.lastThinking;
-              context.reasoning.lastThinking = completedText.trim()
-                ? {
-                    messageId: message.message.id,
-                    itemId,
-                    text: completedText,
-                    followsThinking: previous !== null && previous.messageId === message.message.id,
-                  }
-                : null;
+              context.reasoning.lastThinking =
+                kind === null && completedText.trim()
+                  ? {
+                      messageId: message.message.id,
+                      itemId,
+                      text: completedText,
+                      followsThinking:
+                        previous !== null && previous.messageId === message.message.id,
+                    }
+                  : null;
             }
           }
 
