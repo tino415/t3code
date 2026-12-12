@@ -3140,12 +3140,21 @@ function textFromClaudeContent(content: SDKAssistantMessage["message"]["content"
   return content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 }
 
-// Claude 5.1+ emits pre-tool text as thinking; treat a second thinking block as text (the first may be empty in default display).
+// Claude 5.1+ sends text written before a tool call as thinking. When the signature names no kind,
+// a second thinking block before a tool call is treated as text (the first may be empty in default display).
 function claudeWritesUpdatesAsThinking(model: string): boolean {
   const match = /claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?!\d)/u.exec(model);
   if (match === null) return false;
   const major = Number(match[1]);
   return major > 5 || (major === 5 && Number(match[2] ?? 0) >= 1);
+}
+
+// The undocumented signature starts with the block's kind: "narration" for text the agent wrote, "thinking" for a thought.
+function claudeThinkingBlockKind(signature: string | undefined): "narration" | "thinking" | null {
+  const head = Buffer.from((signature ?? "").slice(0, 48), "base64");
+  if (head.includes("narration")) return "narration";
+  if (head.includes("thinking")) return "thinking";
+  return null;
 }
 
 // In SDK mode, /goal appears only in transcripts: command output names it and Stop hooks report unmet checks.
@@ -13128,14 +13137,26 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 ...(finalText ? { finalText } : {}),
                 emitEmpty: false,
               });
+              const kind = claudeThinkingBlockKind(block.signature);
+              if (kind === "narration" && completedText.trim()) {
+                yield* emitAssistantTextArtifacts({
+                  context,
+                  nativeItemId: itemId,
+                  text: completedText,
+                });
+              }
               const previous = context.reasoning.lastThinking;
               // Empty thinking from default display still precedes a pre-tool update.
-              context.reasoning.lastThinking = {
-                messageId: message.message.id,
-                itemId,
-                text: completedText,
-                followsThinking: previous !== null && previous.messageId === message.message.id,
-              };
+              context.reasoning.lastThinking =
+                kind === null
+                  ? {
+                      messageId: message.message.id,
+                      itemId,
+                      text: completedText,
+                      followsThinking:
+                        previous !== null && previous.messageId === message.message.id,
+                    }
+                  : null;
             }
             // A repeated snapshot frame must not re-emit streamed text under its uuid.
             if (streamedSnapshotReply !== null && unstreamedSnapshotText.join("").length === 0) {
