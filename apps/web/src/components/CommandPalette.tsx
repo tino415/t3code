@@ -58,6 +58,7 @@ import {
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
+  CircleCheckIcon,
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
@@ -107,6 +108,8 @@ import {
 } from "./promptLinks/copyPromptLink";
 import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { useThreadActions } from "../hooks/useThreadActions";
+import { settleAndAdvance } from "../settleAndAdvance";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
@@ -493,6 +496,11 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
+  const canOperateActiveThread = useEnvironmentScope(
+    activeThread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  const { settleThread, unsettleThread } = useThreadActions();
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
@@ -1387,6 +1395,32 @@ function OpenCommandPaletteDialog(props: {
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "thread.copyReference",
       run: copyActiveThreadReference,
+    });
+  }
+
+  if (activeThread !== null && canOperateActiveThread && activeThreadServerConfig) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    const settled = activeThread.settledOverride === "settled";
+    actionItems.push({
+      kind: "action",
+      value: "action:settle-thread",
+      searchTerms: ["settle", "unsettle", "done", "finish"],
+      title: settled ? "Un-settle thread" : "Settle thread",
+      icon: <CircleCheckIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "thread.settle",
+      run: async () => {
+        if (!settled && settleAndAdvance(threadRef)) return;
+        const result = await (settled ? unsettleThread(threadRef) : settleThread(threadRef));
+        if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: settled ? "Failed to un-settle thread" : "Failed to settle thread",
+            description: error instanceof Error ? error.message : "An error occurred.",
+          }),
+        );
+      },
     });
   }
 
@@ -2509,8 +2543,9 @@ function OpenCommandPaletteDialog(props: {
       (command === "chat.new" ||
         command === "chat.newLocal" ||
         command === "chat.newWithoutProject");
+    const isSettle = command === "thread.settle";
     const matchingItem =
-      isJump || isNewThread
+      isJump || isNewThread || isSettle
         ? displayedGroups
             .flatMap((group) => group.items)
             .find((item) => item.shortcutCommand === command)
