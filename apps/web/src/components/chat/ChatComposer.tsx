@@ -3187,7 +3187,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
     >
-      <ComposerBanner.Dock>
+      <ComposerBanner.Dock className="max-sm:has-data-[pending-user-input-expand=expanded]:w-full">
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           {showComposerTopDrawer ? (
@@ -3231,7 +3231,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerSurface.Main
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
-          className={composerProviderState.composerFrameClassName}
+          className={cn(
+            composerProviderState.composerFrameClassName,
+            "max-sm:group-has-data-[pending-user-input-expand=expanded]/composer-surface:rounded-t-none",
+          )}
         >
           <div
             ref={composerSurfaceRef}
