@@ -31,6 +31,7 @@ import {
   shouldCollapseUserMessage,
   resolveAssistantMessageCopyState,
   type MessagesTimelineRow,
+  type MessagesTimelineRowsInput,
   workEntryDisplayLabel,
   questionOf,
 } from "./MessagesTimeline.logic";
@@ -810,67 +811,93 @@ describe("deriveMessagesTimelineRows", () => {
     );
   });
 
-  it("only enables assistant copy for the terminal assistant message in a turn", () => {
-    const rows = deriveMessagesTimelineRows({
-      timelineEntries: [
-        {
-          id: "user-1-entry",
-          kind: "message",
-          createdAt: "2026-01-01T00:00:00Z",
-          message: {
-            id: "user-1" as never,
-            role: "user",
-            text: "Write a poem",
-            runId: null,
+  it("only enables assistant copy for the terminal assistant message of a finished run or one waiting on the user", () => {
+    const assistantRowsFor = (
+      runState: Pick<
+        MessagesTimelineRowsInput,
+        "isWorking" | "runningRunId" | "pendingApprovalRequestIds" | "pendingUserInputRequestIds"
+      >,
+    ) =>
+      deriveMessagesTimelineRows({
+        timelineEntries: [
+          {
+            id: "user-1-entry",
+            kind: "message",
             createdAt: "2026-01-01T00:00:00Z",
-            updatedAt: "2026-01-01T00:00:00Z",
-            streaming: false,
+            message: {
+              id: "user-1" as never,
+              role: "user",
+              text: "Write a poem",
+              runId: null,
+              createdAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-01T00:00:00Z",
+              streaming: false,
+            },
           },
-        },
-        {
-          id: "assistant-thought-entry",
-          kind: "message",
-          createdAt: "2026-01-01T00:00:10Z",
-          message: {
-            id: "assistant-thought" as never,
-            role: "assistant",
-            text: "I should ground this first.",
-            runId: "turn-1" as never,
+          {
+            id: "assistant-thought-entry",
+            kind: "message",
             createdAt: "2026-01-01T00:00:10Z",
-            updatedAt: "2026-01-01T00:00:11Z",
-            streaming: false,
+            message: {
+              id: "assistant-thought" as never,
+              role: "assistant",
+              text: "I should ground this first.",
+              runId: "turn-1" as never,
+              createdAt: "2026-01-01T00:00:10Z",
+              updatedAt: "2026-01-01T00:00:11Z",
+              streaming: false,
+            },
           },
-        },
-        {
-          id: "assistant-final-entry",
-          kind: "message",
-          createdAt: "2026-01-01T00:00:20Z",
-          message: {
-            id: "assistant-final" as never,
-            role: "assistant",
-            text: "Here is the poem.",
-            runId: "turn-1" as never,
+          {
+            id: "assistant-final-entry",
+            kind: "message",
             createdAt: "2026-01-01T00:00:20Z",
-            updatedAt: "2026-01-01T00:00:30Z",
-            streaming: false,
+            message: {
+              id: "assistant-final" as never,
+              role: "assistant",
+              text: "Here is the poem.",
+              runId: "turn-1" as never,
+              createdAt: "2026-01-01T00:00:20Z",
+              updatedAt: "2026-01-01T00:00:30Z",
+              streaming: false,
+            },
           },
-        },
-      ],
-      expandedRunIds: new Set(["turn-1" as never]),
-      isWorking: false,
-      activeTurnStartedAt: null,
-      turnDiffSummaries: [],
-      supportsConversationRollback: false,
-    });
+        ],
+        expandedRunIds: new Set(["turn-1" as never]),
+        activeTurnStartedAt: null,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        ...runState,
+      })
+        .filter(
+          (row): row is Extract<MessagesTimelineRow, { kind: "message" }> =>
+            row.kind === "message" && row.message.role === "assistant",
+        )
+        .map(({ showAssistantMeta, showAssistantCopyButton, assistantCopyStreaming }) => ({
+          showAssistantMeta,
+          showAssistantCopyButton,
+          assistantCopyStreaming,
+        }));
+    const running = { isWorking: true, runningRunId: "turn-1" as never };
+    const lastMessageFinal = [
+      { showAssistantMeta: false, showAssistantCopyButton: false, assistantCopyStreaming: false },
+      { showAssistantMeta: true, showAssistantCopyButton: true, assistantCopyStreaming: false },
+    ];
 
-    const assistantRows = rows.filter(
-      (row): row is Extract<(typeof rows)[number], { kind: "message" }> =>
-        row.kind === "message" && row.message.role === "assistant",
-    );
-
-    expect(assistantRows).toHaveLength(2);
-    expect(assistantRows[0]?.showAssistantCopyButton).toBe(false);
-    expect(assistantRows[1]?.showAssistantCopyButton).toBe(true);
+    expect(assistantRowsFor({ isWorking: false })).toEqual(lastMessageFinal);
+    expect(
+      assistantRowsFor({
+        ...running,
+        pendingUserInputRequestIds: new Set([RuntimeRequestId.make("input-request")]),
+      }),
+    ).toEqual(lastMessageFinal);
+    expect(
+      assistantRowsFor({
+        ...running,
+        pendingApprovalRequestIds: new Set([RuntimeRequestId.make("approval-request")]),
+      }),
+    ).toEqual(lastMessageFinal);
+    expect(assistantRowsFor(running).map((row) => row.showAssistantMeta)).toEqual([false, false]);
   });
 
   it("projects assistant diffs and rewinds the first visible run to thread start after a rewind", () => {

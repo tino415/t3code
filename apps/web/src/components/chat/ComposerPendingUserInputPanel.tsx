@@ -1,4 +1,8 @@
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  type RuntimeRequestId,
+  type ScopedThreadRef,
+  type UserInputQuestion,
+} from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import {
   memo,
@@ -27,6 +31,9 @@ import { isInSideChatPane } from "~/lib/sideChatPane";
 import { observeResize } from "~/lib/observeResize";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
+import { MessageReadAloudButton } from "./MessageReadAloudButton";
+import { stopSpeakingMessage } from "./readAloud";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -209,6 +216,16 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return () => document.removeEventListener("keydown", handler);
   }, [activeQuestion, backgroundThread, isCollapsed, responseDisabled]);
 
+  const readAloudThreadKey = scopedThreadKey(threadRef);
+  const readAloudId = activeQuestion
+    ? questionReadAloudId(prompt.requestId, activeQuestion.id)
+    : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops speechSynthesis once this question's Stop button is gone
+  useEffect(() => {
+    if (!readAloudId) return;
+    return () => stopSpeakingMessage(readAloudThreadKey, readAloudId);
+  }, [readAloudId, readAloudThreadKey]);
+
   if (!activeQuestion) {
     return null;
   }
@@ -268,6 +285,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               {questionIndex + 1}/{prompt.questions.length}
             </ComposerBanner.Count>
           ) : null}
+          <MessageReadAloudButton
+            threadKey={readAloudThreadKey}
+            messageId={questionReadAloudId(prompt.requestId, activeQuestion.id)}
+            text={questionSpeechText(activeQuestion)}
+            insideTrigger
+          />
           <Button
             render={<span role="button" tabIndex={0} />}
             size="icon-xs"
@@ -469,6 +492,21 @@ function useFillChatArea({
       scroll.style.height = scroll.style.maxHeight = "";
     };
   }, [enabled, panelRef, scrollRef]);
+}
+
+function questionReadAloudId(requestId: RuntimeRequestId, questionId: string) {
+  return `question:${requestId}:${questionId}`;
+}
+
+function questionSpeechText(question: UserInputQuestion): string {
+  return [
+    question.question,
+    ...question.options.flatMap((option) =>
+      option.description && option.description !== option.label
+        ? [option.label, option.description]
+        : [option.label],
+    ),
+  ].join("\n\n");
 }
 
 // Drawn with ui/radio-group's look instead of using its Radio: Radio only checks inside a

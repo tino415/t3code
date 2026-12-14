@@ -338,6 +338,23 @@ it("grows the question past its cap with the expand button and back, without fol
   expect(header.dataset.pendingUserInputToggle).toBe("expanded");
 });
 
+it("reads the question and its options aloud from the header, without folding it", async () => {
+  await using screen = await renderExpandablePanel();
+  using speak = vi.spyOn(window.speechSynthesis, "speak").mockImplementation(() => {});
+  const { header } = questionPanelParts(screen);
+
+  await userEvent.click(screen.getByLabelText("Read aloud"));
+  expect(speak.mock.calls.slice(0, 3).map(([utterance]) => utterance.text)).toEqual([
+    "Which layout should the settings page use?",
+    "Layout 1",
+    "A layout the settings page could use",
+  ]);
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+
+  await userEvent.click(screen.getByLabelText("Stop reading"));
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+});
+
 it("expands on a touch swipe up and shrinks on a swipe down, without the trailing click folding it", async () => {
   await using screen = await renderExpandablePanel();
   const { header, panelHeight, swipe } = questionPanelParts(screen);
