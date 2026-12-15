@@ -156,6 +156,11 @@ export function stopSpeaking(): void {
   window.speechSynthesis.cancel();
 }
 
+export function stopSpeakingMessage(threadKey: string, messageId: string): void {
+  const playback = useReadAloudStore.getState().playback;
+  if (playback?.threadKey === threadKey && playback.messageId === messageId) stopSpeaking();
+}
+
 export function stopSpeakingInThread(threadKey: string): void {
   if (useReadAloudStore.getState().playback?.threadKey === threadKey) stopSpeaking();
 }

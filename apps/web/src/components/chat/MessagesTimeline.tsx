@@ -684,6 +684,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? [dialogQuestion.requestId]
       : [],
   );
+  const waitsOnUser = pendingApprovalRequestIds.size > 0 || pendingUserInputRequestIds.size > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops speechSynthesis once the answer hides the read-aloud buttons of a running turn
+  useEffect(() => {
+    if (!waitsOnUser) return;
+    return () => stopSpeakingInThread(routeThreadKey);
+  }, [routeThreadKey, waitsOnUser]);
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
     timelineEntries,
     pendingApprovalRequestIds,
