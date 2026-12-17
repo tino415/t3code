@@ -211,7 +211,11 @@ export const ComposerCodeExtension = Code.extend({
   // Without a selection Mod+E falls through to the app, which opens the Threads view.
   addKeyboardShortcuts() {
     return {
-      "Mod-e": () => !this.editor.state.selection.empty && this.editor.commands.toggleCode(),
+      "Mod-e": () => {
+        if (this.editor.state.selection.empty) return false;
+        this.editor.commands.toggleCode();
+        return true;
+      },
     };
   },
   // Tiptap's rule reads back from the caret, so after a literal `enabled` the
