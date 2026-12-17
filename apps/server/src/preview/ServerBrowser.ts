@@ -105,7 +105,7 @@ import { rawAsset } from "../rawAsset.ts";
 
 type ServerBrowserContextsLike = Pick<
   ServerBrowserContexts,
-  "contextFor" | "scratchPage" | "connectDesktopPage" | "clearProfile" | "close"
+  "contextFor" | "scratchPage" | "connectDesktopPage" | "clearProfile" | "close" | "passkeys"
 >;
 
 interface ServerBrowserContextsFactory {
@@ -703,6 +703,8 @@ const make = Effect.gen(function* () {
         if (tab.page.context() === context) dropTab(tab, true);
       }
     },
+    onPasskeySaveFailed: (cause) =>
+      runFork(Effect.logWarning("server preview could not save passkeys", { cause })),
   });
 
   // Playwright cannot reload a crashed page, so a fresh page takes over its tab.
@@ -1422,6 +1424,11 @@ const make = Effect.gen(function* () {
     // precedes this override, so its Sec-CH-UA brands still name HeadlessChrome.
     if (!desktop) await contextsProvider.presentAsChrome(cdp, host);
     if (!desktop) await recordCopies(cdp);
+    if (!desktop) {
+      await contexts.passkeys.attach(context, cdp).catch((cause) => {
+        runFork(Effect.logWarning("server preview tab has no passkeys", { cause }));
+      });
+    }
     cdp.on("Runtime.bindingCalled", ({ name, executionContextId }) => {
       if (name === TITLE_BINDING) return titleChanged(tab, executionContextId);
     });

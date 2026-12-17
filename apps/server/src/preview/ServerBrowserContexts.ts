@@ -9,6 +9,7 @@ import type { Browser, BrowserContext, BrowserType, CDPSession, Page } from "pla
 
 import { rawAsset } from "../rawAsset.ts";
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
+import { ServerBrowserPasskeys } from "./ServerBrowserPasskeys.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -86,6 +87,7 @@ interface Options {
   readonly onContextClose?: (context: BrowserContext) => void;
   readonly browserType?: Launcher;
   readonly fs?: Pick<typeof NodeFSP, "mkdir" | "rm">;
+  readonly onPasskeySaveFailed?: (cause: unknown) => void;
 }
 
 const UA_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = {
@@ -244,6 +246,7 @@ export const pagePainting = async (page: Page) => {
 };
 
 export class ServerBrowserContexts {
+  readonly passkeys: ServerBrowserPasskeys;
   private readonly options: Options;
   private readonly contexts = new Map<string, Promise<BrowserContext>>();
   private readonly clearing = new Map<string, Promise<void>>();
@@ -254,6 +257,7 @@ export class ServerBrowserContexts {
 
   constructor(options: Options) {
     this.options = options;
+    this.passkeys = new ServerBrowserPasskeys(options.onPasskeySaveFailed ?? Function.constVoid);
   }
 
   private chromium() {
@@ -401,6 +405,7 @@ export class ServerBrowserContexts {
       }),
     );
     stubWorkerBadges(context);
+    this.passkeys.saveTo(context, NodePath.join(directory, "t3-passkeys.json"));
     return context;
   }
 
@@ -448,6 +453,7 @@ export class ServerBrowserContexts {
         this.contexts.delete(key);
         const context = await pending.catch(() => undefined);
         await context?.close();
+        if (context) await this.passkeys.close(context);
       }
       await this.fs().rm(this.profileDirectory(profileId), { recursive: true, force: true });
     })();
@@ -468,7 +474,11 @@ export class ServerBrowserContexts {
     clearTimeout(this.idleTimer);
     await Promise.allSettled([
       ...this.clearing.values(),
-      ...[...this.contexts.values()].map(async (pending) => (await pending).close()),
+      ...[...this.contexts.values()].map(async (pending) => {
+        const context = await pending;
+        await context.close();
+        await this.passkeys.close(context);
+      }),
     ]);
     const browser = await this.browser?.catch(() => undefined);
     await browser?.close().catch(Function.constVoid);
