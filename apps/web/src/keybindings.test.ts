@@ -22,6 +22,7 @@ import {
   isTerminalSplitShortcut,
   resolveChatShortcutCommand,
   resolveShortcutCommand,
+  resolveCommandPaletteNavigationCommand,
   shouldShowThreadJumpHintsForModifiers,
   shortcutContextForCommand,
   shortcutLabelForCommand,
@@ -783,6 +784,25 @@ describe("isTerminalFindShortcut", () => {
 });
 
 describe("Command palette navigation shortcuts", () => {
+  it.each([
+    ["n", "commandPalette.next"],
+    ["p", "commandPalette.previous"],
+  ] as const)("keeps Ctrl+%s ahead of later app shortcuts on Linux", (key, command) => {
+    const bindings = [
+      ...DEFAULT_RESOLVED_KEYBINDINGS.filter((rule) => rule.command.startsWith("commandPalette.")),
+      ...DEFAULT_RESOLVED_KEYBINDINGS.filter(
+        (rule) => rule.command === "chat.new" || rule.command === "filePicker.toggle",
+      ),
+    ];
+    assert.strictEqual(
+      resolveCommandPaletteNavigationCommand(event({ key, ctrlKey: true }), bindings, {
+        platform: "Linux",
+        context: { commandPaletteOpen: true, editableFocus: true },
+      }),
+      command,
+    );
+  });
+
   for (const platform of ["MacIntel", "Win32", "Linux"]) {
     it.each([
       ["n", "KeyN", "commandPalette.next"],

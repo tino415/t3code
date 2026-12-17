@@ -1020,6 +1020,13 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("composer rich text tiptap bold italic markdown styled wysiwyg")],
   },
   {
+    id: "emacs-keys",
+    title: msg("Emacs keys"),
+    to: "/settings/chat",
+    nonMacOnly: true,
+    searchTerms: [msg("emacs ctrl control cursor caret arrow home end prefix keyboard android")],
+  },
+  {
     id: "send-shortcut",
     title: msg("Send shortcut"),
     to: "/settings/chat",

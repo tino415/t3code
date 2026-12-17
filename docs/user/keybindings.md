@@ -30,6 +30,12 @@ In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right
 
 In the command palette (`mod+k`), `ctrl+n` and `ctrl+p` move to the next and previous result like Down and Up, in the web and desktop apps. Remap under **Command Palette: Next** and **Command Palette: Previous** in **Settings → Keybindings**.
 
+Outside macOS, turn on Emacs keys in Settings under Chat to make `ctrl+n`,
+`ctrl+p`, `ctrl+f`, `ctrl+b`, `ctrl+a` and `ctrl+e` act as Down, Up, Right,
+Left, Home and End in text fields. The shortcuts those keys had move behind
+`ctrl+j`: press `ctrl+j`, then the key. Use `ctrl+j` twice to toggle the terminal.
+Escape cancels the prefix. The terminal keeps its own keys.
+
 ## Copy pull request and thread references
 
 - `mod+shift+c`: Copies the open PR's URL (or copies a thread chip link when no PR is open).
