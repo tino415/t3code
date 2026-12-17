@@ -45,6 +45,12 @@ In the command palette (`mod+k`), `ctrl+n` and `ctrl+p` move to the next and
 previous result like Down and Up, on every platform. They only apply while the
 palette is open and can be changed in Settings.
 
+Outside macOS, turn on Emacs keys in Settings under Chat to make `ctrl+n`,
+`ctrl+p`, `ctrl+f`, `ctrl+b`, `ctrl+a` and `ctrl+e` act as Down, Up, Right,
+Left, Home and End in text fields. The shortcuts those keys had move behind
+`ctrl+j`: press `ctrl+j`, then the key. Use `ctrl+j` twice to toggle the terminal.
+Escape cancels the prefix. The terminal keeps its own keys.
+
 These shortcuts run inside the focused web or desktop client. `mod` uses Command
 on macOS and Ctrl on Windows and Linux, including GNOME, KDE Plasma, Niri, and
 Hyprland. If a custom desktop shortcut takes the same keys, choose another binding

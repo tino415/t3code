@@ -39,6 +39,7 @@ import {
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
 import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
+import { installEmacsKeys } from "./emacsKeys";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
 import {
   syncDocumentElectronPlatformClasses,
@@ -192,6 +193,7 @@ export function startAppServices(): AppRouter {
     syncDocumentWindowControlsOverlayClass();
   }
 
+  installEmacsKeys(window);
   installDesktopPasteAsText(window.desktopBridge, window);
 
   startClientAppearance();
