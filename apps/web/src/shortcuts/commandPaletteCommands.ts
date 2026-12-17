@@ -85,7 +85,7 @@ export function installCommandPaletteCommands(
       "commandPalette.threads": (event) => {
         consume(event);
         if (event.repeat) return;
-        dispatchCommandPalette({ _tag: "OpenThreads" });
+        dispatchCommandPalette({ _tag: "ToggleThreads" });
       },
       "themeEditor.toggle": (event) => {
         consume(event);
