@@ -171,6 +171,8 @@ filter the list. Project folders, dragging and row menus are not
 available in this mode; settle and pin threads with their shortcuts or from the command palette.
 Each device keeps its own choice.
 
+`mod+e` opens **Threads** on either setting, so the sidebar and the list work together.
+
 ## Settle finished work
 
 Choose **Settle thread** from its menu to move finished work out of the active list

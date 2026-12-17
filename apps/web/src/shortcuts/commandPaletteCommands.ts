@@ -82,6 +82,11 @@ export function installCommandPaletteCommands(
         if (event.repeat) return;
         dispatchCommandPalette({ _tag: "OpenChangeTheme" });
       },
+      "commandPalette.threads": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        dispatchCommandPalette({ _tag: "OpenThreads" });
+      },
       "themeEditor.toggle": (event) => {
         consume(event);
         const { theme, themeHalves, resolvedTheme } = getThemeSnapshot();
