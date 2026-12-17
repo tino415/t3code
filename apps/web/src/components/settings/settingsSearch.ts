@@ -460,12 +460,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["hide fold running monitoring threads inbox sidebar shelf"],
   },
   {
-    id: "thread-list",
-    title: "Thread list",
-    to: "/settings/general",
-    searchTerms: ["sidebar modal palette hide threads status ctrl k"],
-  },
-  {
     id: "boring-sidebar",
     title: "Boring sidebar (group by project)",
     to: "/settings/labs",

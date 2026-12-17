@@ -159,19 +159,13 @@ needs you. Use the pen button on a folder, or right-click it, to start a thread 
 Pinned threads stay above the folders, and Snoozed and Settled stay below them. In this mode you
 cannot drag threads, and the Working section is off. Each device keeps its own choice.
 
-### Threads without the sidebar
+### Threads by status
 
-Set **Settings → General → Thread list** to **Modal** on web and desktop to hide the sidebar.
-The sidebar shortcut (`mod+b`), the sidebar button and, in a phone browser, the swipe that opened
-the sidebar then open **Threads** in the command palette, which is also under **Threads** in
-`mod+k`. Threads are grouped by status: needing you, failed, done and unread, idle, working,
-waiting and snoozed, with the most recently used first in each group. Settled threads are hidden
-until you turn on **Show settled** in the list's footer; `mod+k` search still finds them. Type to
-filter the list. Project folders, dragging and row menus are not
-available in this mode; settle and pin threads with their shortcuts or from the command palette.
-Each device keeps its own choice.
-
-`mod+e` opens and closes **Threads** on either setting, so the sidebar and the list work together.
+`mod+e` opens and closes **Threads** in the command palette, beside the sidebar; it is also under
+**Threads** in `mod+k`. Threads are grouped by status: needing you, failed, done and unread, idle,
+working, waiting and snoozed, with the most recently used first in each group. Settled threads are
+hidden until you turn on **Show settled** in the list's footer; `mod+k` search still finds them.
+Type to filter the list. To hide the sidebar while you use it, press `mod+b`.
 
 ## Settle finished work
 

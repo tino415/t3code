@@ -1,8 +1,6 @@
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { dispatchCommandPalette } from "../commandPaletteStore";
-import { useClientSettings } from "../hooks/useSettings";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { resolveThreadRouteRef } from "../threadRoutes";
@@ -43,10 +41,6 @@ function readRightPanel(router: AnyRouter) {
 export function TouchPanelSwipe() {
   const router = useRouter();
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
-  const threadListIsModal = useClientSettings(
-    (settings) => settings.threadListPresentation === "modal",
-  );
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- document touch listeners drive the panel sheets
   useEffect(() => {
     let gesture: TouchGesture | null = null;
@@ -86,10 +80,8 @@ export function TouchPanelSwipe() {
       const action = resolvePanelSwipe(deltaX, state);
       if (action === null) return;
       gesture.axis = "done";
-      if (action === "openThreads") {
-        if (threadListIsModal) dispatchCommandPalette({ _tag: "OpenThreads" });
-        else setOpenMobile(true);
-      } else if (action === "closeThreads") setOpenMobile(false);
+      if (action === "openThreads") setOpenMobile(true);
+      else if (action === "closeThreads") setOpenMobile(false);
       else dispatchPreviewAction("toggle-right-panel");
     };
 
@@ -108,7 +100,7 @@ export function TouchPanelSwipe() {
       document.removeEventListener("touchend", reset, options);
       document.removeEventListener("touchcancel", reset, options);
     };
-  }, [isMobile, openMobile, router, setOpenMobile, threadListIsModal]);
+  }, [isMobile, openMobile, router, setOpenMobile]);
 
   return null;
 }

@@ -176,15 +176,12 @@ function createSidebarOpenStore(defaultOpen: boolean) {
 
 function SidebarProvider({
   defaultOpen = true,
-  forceCollapsed = false,
   className,
   style,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   defaultOpen?: boolean;
-  /** Reports the sidebar closed without touching its saved open state. */
-  forceCollapsed?: boolean;
 }) {
   const isMobile = useMediaQuery(SIDEBAR_MOBILE_QUERY);
   const [store] = React.useState(() => createSidebarOpenStore(defaultOpen));
@@ -193,9 +190,7 @@ function SidebarProvider({
     store.getSnapshot,
     store.getSnapshot,
   );
-  const { open, openMobile } = forceCollapsed
-    ? { open: false, openMobile: false }
-    : storedOpenState;
+  const { open, openMobile } = storedOpenState;
   const [mobileSheetMounted, setMobileSheetMounted] = React.useState(false);
   const setMobileSheetElement = (element: HTMLDivElement | null) => {
     setMobileSheetMounted(element !== null);
