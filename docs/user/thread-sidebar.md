@@ -161,11 +161,13 @@ cannot drag threads, and the Working section is off. Each device keeps its own c
 
 ### Threads by status
 
-`mod+e` opens and closes **Threads** in the command palette, beside the sidebar; it is also under
-**Threads** in `mod+k`. Threads are grouped by status: needing you, failed, done and unread, idle,
+`mod+e` opens and closes the **Threads** view in the command palette, which `mod+k` also lists under
+**Threads**. Threads are grouped by status: needing you, failed, done and unread, idle,
 working, waiting and snoozed, with the most recently used first in each group. Settled threads are
 hidden until you turn on **Show settled** in the list's footer; `mod+k` search still finds them.
-Type to filter the list. To hide the sidebar while you use it, press `mod+b`.
+Type to filter the list. The view has no project folders, dragging or row menus; settle and pin
+threads with their shortcuts or from the command palette. In a phone browser, swipe in the sidebar
+instead.
 
 ## Settle finished work
 
