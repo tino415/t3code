@@ -836,6 +836,11 @@ const make = Effect.gen(function* () {
     // went out before it became a tab; everything after presents as Chrome.
     if (!desktop) await presentAsChrome(cdp, host);
     if (!desktop) await recordCopies(cdp);
+    if (!desktop) {
+      await contexts.passkeys.attach(context, cdp).catch((cause) => {
+        runFork(Effect.logWarning("server preview tab has no passkeys", { cause }));
+      });
+    }
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
     const control = new SessionControl(snapshot.automationOwner ?? null, () =>
