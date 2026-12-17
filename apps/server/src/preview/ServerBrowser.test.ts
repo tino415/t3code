@@ -41,13 +41,23 @@ import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
+import { ServerBrowserPasskeys } from "./ServerBrowserPasskeys.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
+
+class PasskeylessServerBrowser extends ServerBrowserPasskeys {
+  constructor() {
+    super(() => {});
+  }
+
+  override async attach() {}
+}
 
 const fakeContextsLayer = Layer.succeed(ServerBrowser.ServerBrowserContextsProvider, {
   grantPreviewPermissions: async () => {},
   presentAsChrome: async () => {},
   create: (options) => ({
+    passkeys: new PasskeylessServerBrowser(),
     async contextFor(profileId: string, isolationKey?: string) {
       if (realContextOverride) return realContextOverride;
       contextRequests.push({ profileId, isolated: isolationKey !== undefined });

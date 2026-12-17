@@ -158,9 +158,15 @@ describe("ServerBrowserContexts", () => {
     launches.launch.mockResolvedValue(browser as unknown as Browser);
     const { configuration, release } = withLauncher();
     const pool = new ServerBrowserContexts(configuration);
+    const saveTo = vi.spyOn(pool.passkeys, "saveTo");
     const persistent = await pool.contextFor("work/team");
     expect(await pool.contextFor("work/team")).toBe(persistent);
     expect(await pool.contextFor("work/team", "agent")).not.toBe(persistent);
+    await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    expect(saveTo).toHaveBeenCalledExactlyOnceWith(
+      persistent,
+      "/test/profiles/work%2Fteam/t3-passkeys.json",
+    );
     expect(launches.persistent).toHaveBeenCalledExactlyOnceWith(
       "/test/profiles/work%2Fteam",
       expect.objectContaining({ chromiumSandbox: true, executablePath: "/test/chromium-launcher" }),
