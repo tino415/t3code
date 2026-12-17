@@ -205,6 +205,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
     ensureLegacyTranscript: unused,
     dispatch: unused,
     searchThread: () => Effect.die("unused"),
+    listThreadLinksStream: () => Stream.empty,
     searchThreadStream: () => Stream.empty,
     getThreadHistoryPage: () => Effect.die("unused"),
     getTimelinePage: () => Effect.die("Unused timeline read"),

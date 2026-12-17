@@ -2,7 +2,7 @@ import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { serializeAssistantCitation } from "./assistantCitations.ts";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "./composerContextReferences.ts";
-import { searchableMessageSegments } from "./threadFindText.ts";
+import { messageLinks, searchableMessageSegments } from "./threadFindText.ts";
 
 it("excludes review attachments rendered as context chips", () => {
   const text = [
@@ -115,5 +115,48 @@ it("indexes the citation chip label instead of its link text", () => {
   const commented = serializeAssistantCitation({ ...citation, comment: "my note" });
   expect(searchableMessageSegments({ role: "user", text: commented, streaming: false })).toEqual([
     "my note",
+  ]);
+});
+
+const link = (label: string, href: string) => ({ label, href, code: false, destination: href });
+
+it("lists the links a message renders clickable, in reading order", () => {
+  const text = [
+    "See [the docs](https://example.com/docs#setup) and https://example.com/raw.",
+    "[Parent](t3-thread://v1/thread-1), [t3-thread://v1/thread-2](t3-thread://v1/thread-2) and `src/main.ts:4`.",
+    "[label](src/main.ts#L3C2) ![shot](https://example.com/a.png) [](https://example.com/empty)",
+    "[top](#heading) [mail](mailto:a@example.com)",
+    "```text\nhttps://example.com/in-fence\n```",
+  ].join("\n\n");
+  expect(messageLinks({ role: "assistant", text }, "/workspace/repo")).toEqual([
+    link("the docs", "https://example.com/docs#setup"),
+    link("", "https://example.com/raw"),
+    link("Parent", "t3-thread://v1/thread-1"),
+    link("", "t3-thread://v1/thread-2"),
+    { label: "", href: "src/main.ts:4", code: true, destination: "/workspace/repo/src/main.ts:4" },
+    {
+      label: "label",
+      href: "src/main.ts#L3C2",
+      code: false,
+      destination: "/workspace/repo/src/main.ts:3:2",
+    },
+  ]);
+});
+
+it("leaves context chips and citations out of a user message's links", () => {
+  const citation = serializeAssistantCitation({
+    version: 1,
+    environmentId: EnvironmentId.make("environment"),
+    threadId: ThreadId.make("thread"),
+    messageId: MessageId.make("message"),
+    text: "cited",
+    start: 0,
+    end: 5,
+    prefix: "",
+    suffix: "",
+  });
+  const text = `${citation} [term](t3-context://v1/terminal/terminal_1) [site](https://example.com)`;
+  expect(messageLinks({ role: "user", text, context: { version: 1, records: [] } })).toEqual([
+    link("site", "https://example.com"),
   ]);
 });

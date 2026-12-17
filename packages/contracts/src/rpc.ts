@@ -1,4 +1,7 @@
 import {
+  OrchestrationV2ListThreadLinksError,
+  OrchestrationV2ListThreadLinksInput,
+  OrchestrationV2ListThreadLinksResult,
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -1756,6 +1759,13 @@ const WsOrchestrationV2SearchThreadStreamRpc = Rpc.make(
   },
 );
 
+const WsOrchestrationV2ListThreadLinksRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.listThreadLinks, {
+  payload: OrchestrationV2ListThreadLinksInput,
+  success: OrchestrationV2ListThreadLinksResult,
+  error: Schema.Union([OrchestrationV2ListThreadLinksError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsOrchestrationV2SearchThreadsRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.searchThreads, {
   payload: OrchestrationV2SearchThreadsInput,
   success: OrchestrationV2SearchThreadsResult,
@@ -2189,6 +2199,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SearchThreadsRpc,
   WsOrchestrationV2SearchThreadRpc,
   WsOrchestrationV2SearchThreadStreamRpc,
+  WsOrchestrationV2ListThreadLinksRpc,
   WsOrchestrationV2GetArchivedShellSnapshotRpc,
   WsOrchestrationV2GetThreadFamilyRpc,
   WsOrchestrationV2GetWorktreeThreadIdsRpc,

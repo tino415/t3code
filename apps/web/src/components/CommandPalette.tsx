@@ -79,6 +79,7 @@ import {
   UserPlusIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
+import { openChatLinkSearch, requestChatLinkHints } from "./chat/chatLinks";
 import {
   useDeferredValue,
   useEffect,
@@ -694,6 +695,9 @@ function OpenCommandPaletteDialog(props: {
   const supportsThreadFind =
     environments.find((environment) => environment.environmentId === activeThread?.environmentId)
       ?.serverConfig?.threadFind === true;
+  const supportsThreadLinks =
+    environments.find((environment) => environment.environmentId === activeThread?.environmentId)
+      ?.serverConfig?.threadLinks === true;
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
@@ -1334,6 +1338,29 @@ function OpenCommandPaletteDialog(props: {
         openThreadFind(activeThreadKey);
       },
     });
+  }
+
+  if (activeThreadKey !== null) {
+    actionItems.push(
+      {
+        kind: "action",
+        value: "chat-link-hints",
+        title: "Show link hints",
+        searchTerms: ["links", "hints", "open", "keyboard"],
+        icon: <LinkIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "chat.linkHints",
+        run: async () => requestChatLinkHints(activeThreadKey),
+      },
+      {
+        kind: "action",
+        value: "chat-link-search",
+        title: "Search links in current thread",
+        searchTerms: ["links", "urls", "files", "open", "search"],
+        icon: <LinkIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "chat.linkSearch",
+        run: async () => openChatLinkSearch(activeThreadKey, supportsThreadLinks),
+      },
+    );
   }
 
   const promptLinkTarget = paletteRouteTarget
@@ -2572,6 +2599,18 @@ function OpenCommandPaletteDialog(props: {
       if (activeThreadReferenceCopyTarget === null) return;
       setOpen(false);
       void copyActiveThreadReference();
+      return;
+    }
+    if (
+      (command === "chat.linkHints" || command === "chat.linkSearch") &&
+      activeThreadKey !== null &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      if (command === "chat.linkHints") requestChatLinkHints(activeThreadKey);
+      else openChatLinkSearch(activeThreadKey, supportsThreadLinks);
       return;
     }
     // ChatView ignores shortcuts while the palette is open, so intercept find here.
