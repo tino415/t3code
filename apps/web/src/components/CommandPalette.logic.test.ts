@@ -110,6 +110,18 @@ describe("reduceCommandPaletteUiState", () => {
     });
     state = reduceCommandPaletteUiState(state, { _tag: "OpenThreads" });
     expect(state).toMatchObject({ open: true, openIntent: { kind: "threads" }, session: 3 });
+    state = reduceCommandPaletteUiState(state, { _tag: "ToggleThreads" });
+    expect(state).toMatchObject({ open: false, openIntent: null, session: 3 });
+    state = reduceCommandPaletteUiState(state, { _tag: "ToggleThreads" });
+    expect(state).toMatchObject({ open: true, openIntent: { kind: "threads" }, session: 4 });
+    state = reduceCommandPaletteUiState(state, { _tag: "ToggleMode", mode: "files" });
+    state = reduceCommandPaletteUiState(state, { _tag: "ToggleThreads" });
+    expect(state).toMatchObject({
+      open: true,
+      mode: "command",
+      openIntent: { kind: "threads" },
+      session: 5,
+    });
   });
 });
 

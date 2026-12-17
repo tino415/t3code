@@ -1592,6 +1592,7 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push({
     kind: "submenu",
     value: "action:threads",
+    shortcutCommand: "commandPalette.threads",
     searchTerms: ["threads", "status", "list", "sidebar", "needs you", "working"],
     title: "Threads",
     icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,

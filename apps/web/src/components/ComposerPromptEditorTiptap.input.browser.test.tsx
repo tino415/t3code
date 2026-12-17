@@ -168,6 +168,38 @@ it("bolds with Mod+B only when text is selected", async () => {
   await vi.waitFor(() => expect(textWithMark(editor, "bold")).toEqual(["ship"]));
 });
 
+it.each([
+  { value: "ship it", code: ["ship"] },
+  { value: "```\nship it\n```", code: [] },
+])(
+  "marks code with Mod+E only on a selection, leaving the key to the app otherwise: $value",
+  async ({ value, code }) => {
+    await using screen = await mountEditor(value);
+    const { editor } = screen;
+    const modE = isMacPlatform(navigator.platform) ? "{Meta>}e{/Meta}" : "{Control>}e{/Control}";
+    const keydowns: KeyboardEvent[] = [];
+    const recordKeydown = (event: KeyboardEvent) => keydowns.push(event);
+    document.addEventListener("keydown", recordKeydown);
+    using _recorder = {
+      [Symbol.dispose]: () => document.removeEventListener("keydown", recordKeydown),
+    };
+    await act(async () => {
+      editor.commands.focus("end");
+    });
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+    await userEvent.keyboard(modE);
+    expect(editor.state.storedMarks).toBeNull();
+    expect(keydowns.find((event) => event.key === "e")?.defaultPrevented).toBe(false);
+
+    await act(async () => {
+      editor.commands.setTextSelection({ from: 1, to: 5 });
+    });
+    await userEvent.keyboard(modE);
+    expect(keydowns.findLast((event) => event.key === "e")?.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(textWithMark(editor, "code")).toEqual(code));
+  },
+);
+
 it.each([false, true])(
   "composes an umlaut without wrapping the preedit text (rich text: %s)",
   async (richTextEnabled) => {

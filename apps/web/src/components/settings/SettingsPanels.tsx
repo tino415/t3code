@@ -23,7 +23,6 @@ import {
   type QuitConfirmationMode,
   RightPanelPresentation,
   SidebarProjectSortOrder,
-  ThreadListPresentation,
 } from "@t3tools/contracts/settings";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { createModelSelection } from "@t3tools/shared/model";
@@ -128,12 +127,6 @@ const SIDEBAR_PROJECT_SORT_ORDER_LABELS: Record<SidebarProjectSortOrder, string>
   manual: "Manual",
 };
 const isSidebarProjectSortOrder = Schema.is(SidebarProjectSortOrder);
-
-const THREAD_LIST_PRESENTATION_LABELS: Record<ThreadListPresentation, string> = {
-  sidebar: "Sidebar",
-  modal: "Modal",
-};
-const isThreadListPresentation = Schema.is(ThreadListPresentation);
 
 const TIMESTAMP_FORMAT_LABELS = {
   locale: "System default",
@@ -504,9 +497,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? ["Working section"]
       : []),
-    ...(settings.threadListPresentation !== DEFAULT_UNIFIED_SETTINGS.threadListPresentation
-      ? ["Thread list"]
-      : []),
     ...(settings.threadListShowsSettled !== DEFAULT_UNIFIED_SETTINGS.threadListShowsSettled
       ? ["Show settled threads"]
       : []),
@@ -678,7 +668,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
-      threadListPresentation: DEFAULT_UNIFIED_SETTINGS.threadListPresentation,
       threadListShowsSettled: DEFAULT_UNIFIED_SETTINGS.threadListShowsSettled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
@@ -933,45 +922,6 @@ export function GeneralSettingsPanel() {
               }
               aria-label="Working section"
             />
-          }
-        />
-        <SettingsRow
-          {...searchableSetting("thread-list")}
-          description="Modal hides the sidebar on this device. The sidebar shortcut then opens threads grouped by status in the command palette."
-          resetAction={
-            settings.threadListPresentation !== DEFAULT_UNIFIED_SETTINGS.threadListPresentation ? (
-              <SettingResetButton
-                label="thread list"
-                onClick={() =>
-                  updateSettings({
-                    threadListPresentation: DEFAULT_UNIFIED_SETTINGS.threadListPresentation,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.threadListPresentation}
-              onValueChange={(value) => {
-                if (isThreadListPresentation(value)) {
-                  updateSettings({ threadListPresentation: value });
-                }
-              }}
-            >
-              <SelectTrigger size="sm" className="w-full sm:w-44" aria-label="Thread list">
-                <SelectValue>
-                  {THREAD_LIST_PRESENTATION_LABELS[settings.threadListPresentation]}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {ThreadListPresentation.literals.map((presentation) => (
-                  <SelectItem hideIndicator key={presentation} value={presentation}>
-                    {THREAD_LIST_PRESENTATION_LABELS[presentation]}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
           }
         />
       </SettingsSection>

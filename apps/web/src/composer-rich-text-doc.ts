@@ -208,6 +208,16 @@ export const ComposerCodeExtension = Code.extend({
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), codePairCaretPlugin(this.type)];
   },
+  // Without a selection Mod+E falls through to the app, which opens the Threads view.
+  addKeyboardShortcuts() {
+    return {
+      "Mod-e": () => {
+        if (this.editor.state.selection.empty) return false;
+        this.editor.commands.toggleCode();
+        return true;
+      },
+    };
+  },
   // Tiptap's rule reads back from the caret, so after a literal `enabled` the
   // next typed backtick would reuse its closing backtick and wrap ` and ` in
   // code. Backticks pair left to right, so skip an opener that closes a pair.

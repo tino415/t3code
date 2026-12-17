@@ -111,6 +111,7 @@ export type CommandPaletteUiAction =
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenChangeTheme" }
   | { readonly _tag: "OpenThreads" }
+  | { readonly _tag: "ToggleThreads" }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
@@ -170,6 +171,10 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "change-theme" });
     case "OpenThreads":
       return openWithIntent({ kind: "threads" });
+    case "ToggleThreads":
+      return state.open && state.mode === "command" && state.openIntent?.kind === "threads"
+        ? { open: false, mode: state.mode, openIntent: null, session }
+        : openWithIntent({ kind: "threads" });
   }
 }
 
