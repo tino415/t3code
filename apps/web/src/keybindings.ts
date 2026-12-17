@@ -330,6 +330,20 @@ function matchShortcutCommand(
   return null;
 }
 
+export function resolveCommandPaletteNavigationCommand(
+  event: ShortcutEventLike,
+  keybindings: ResolvedKeybindingsConfig,
+  options?: ShortcutMatchOptions,
+) {
+  return resolveShortcutCommand(
+    event,
+    keybindings.filter(
+      ({ command }) => command === "commandPalette.next" || command === "commandPalette.previous",
+    ),
+    options,
+  );
+}
+
 export function resolveChatShortcutCommand(
   event: ShortcutEventLike,
   primaryKeybindings: ResolvedKeybindingsConfig,
