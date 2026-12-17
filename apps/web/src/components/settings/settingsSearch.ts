@@ -61,6 +61,7 @@ export interface SettingsSearchItem {
   readonly scope?: SettingsSearchScope;
   readonly desktopOnly?: boolean;
   readonly macOnly?: boolean;
+  readonly nonMacOnly?: boolean;
   readonly windowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
@@ -970,6 +971,13 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Rich text composer"),
     to: "/settings/chat",
     searchTerms: [msg("composer rich text tiptap bold italic markdown styled wysiwyg")],
+  },
+  {
+    id: "emacs-keys",
+    title: msg("Emacs keys"),
+    to: "/settings/chat",
+    nonMacOnly: true,
+    searchTerms: [msg("emacs ctrl control cursor caret arrow home end prefix keyboard android")],
   },
   {
     id: "send-shortcut",
@@ -1940,6 +1948,7 @@ export function settingsForThisPlatform(
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
+      (!item.nonMacOnly || !isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );
 }

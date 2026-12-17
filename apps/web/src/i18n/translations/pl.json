@@ -25650,5 +25650,9 @@
   "6a1031cbaf854893": ["A tab is waiting. Toggle right panel (", ["shortcut"], ")"],
   "666bf73950805dda": "Shrink the question",
   "85c96cb906e8fcc2": "right panel modal fullscreen maximized beside chat inline files documents",
-  "9d71b6272eba19c3": "A tab is waiting. Toggle right panel"
+  "9d71b6272eba19c3": "A tab is waiting. Toggle right panel",
+  "b26c77c24c16b5cb": "Emacs keys",
+  "e7c47aa40349adec": "emacs ctrl control cursor caret arrow home end prefix keyboard android",
+  "c1b21a9fbc700e40": "In text fields, Ctrl+N, P, F, B, A and E move the cursor like the arrow, Home and End keys. Ctrl+J, then the key, runs its usual shortcut.",
+  "02116fde4af8e292": "Reset emacs keys to default"
 }

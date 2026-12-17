@@ -292,7 +292,11 @@ import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
+import {
+  resolveCommandPaletteNavigationCommand,
+  resolveShortcutCommand,
+  threadJumpIndexFromCommand,
+} from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
@@ -3211,18 +3215,19 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
-    const command = resolveShortcutCommand(event, keybindings, {
+    const options = {
       platform: navigator.platform,
       context: { modelPickerOpen: false, editableFocus: true, commandPaletteOpen: true },
-    });
-    if (command === "commandPalette.next" || command === "commandPalette.previous") {
+    };
+    const navigation = resolveCommandPaletteNavigationCommand(event, keybindings, options);
+    if (navigation) {
       event.preventDefault();
       event.stopPropagation();
       if (event.nativeEvent.isComposing) return;
       // Base UI ignores modified keys, so hand it the plain arrow instead.
       event.currentTarget.dispatchEvent(
         new KeyboardEvent("keydown", {
-          key: command === "commandPalette.next" ? "ArrowDown" : "ArrowUp",
+          key: navigation === "commandPalette.next" ? "ArrowDown" : "ArrowUp",
           bubbles: true,
           cancelable: true,
           repeat: event.repeat,
@@ -3230,6 +3235,7 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
+    const command = resolveShortcutCommand(event, keybindings, options);
     if (command === "thread.pin") {
       const highlightedItem = findHighlightedCommandPaletteItem(
         displayedGroups,

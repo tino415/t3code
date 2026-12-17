@@ -612,6 +612,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS
       ? [gt`Resize image attachments`]
       : []),
+    ...(settings.emacsKeysEnabled !== DEFAULT_UNIFIED_SETTINGS.emacsKeysEnabled
+      ? [gt`Emacs keys`]
+      : []),
     ...(settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior
       ? [gt`Follow-up behavior`]
       : []),
@@ -757,6 +760,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
+      emacsKeysEnabled: DEFAULT_UNIFIED_SETTINGS.emacsKeysEnabled,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
@@ -1425,6 +1429,31 @@ export function ChatSettingsPanel() {
             />
           }
         />
+        {!isMacPlatform(navigator.platform) && (
+          <SettingsRow
+            {...setting("emacs-keys")}
+            description={gt`In text fields, Ctrl+N, P, F, B, A and E move the cursor like the arrow, Home and End keys. Ctrl+J, then the key, runs its usual shortcut.`}
+            resetAction={
+              settings.emacsKeysEnabled !== DEFAULT_UNIFIED_SETTINGS.emacsKeysEnabled ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset emacs keys to default`}
+                  onClick={() =>
+                    updateSettings({ emacsKeysEnabled: DEFAULT_UNIFIED_SETTINGS.emacsKeysEnabled })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.emacsKeysEnabled}
+                onCheckedChange={(checked) =>
+                  updateSettings({ emacsKeysEnabled: Boolean(checked) })
+                }
+                aria-label={gt`Emacs keys`}
+              />
+            }
+          />
+        )}
         <SettingsRow
           {...setting("send-shortcut")}
           description={gt`Choose when Enter sends a prompt or inserts a new line`}

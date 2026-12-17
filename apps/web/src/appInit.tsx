@@ -51,6 +51,7 @@ import {
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
 import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
+import { installEmacsKeys } from "./emacsKeys";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
 import { syncDocumentPinchZoomAttribute } from "./lib/pinchZoom";
 import {
@@ -307,6 +308,7 @@ export function startAppServices(): AppRouter {
   }
 
   syncDocumentPinchZoomAttribute();
+  installEmacsKeys(window);
   installDesktopPasteAsText(window.desktopBridge, window);
   guardDomAgainstPageTranslation();
 
