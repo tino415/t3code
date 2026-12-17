@@ -8,6 +8,7 @@ import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
+import { ServerBrowserPasskeys } from "./ServerBrowserPasskeys.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -75,6 +76,7 @@ export const presentAsChrome = async (
 };
 
 export class ServerBrowserContexts {
+  readonly passkeys = new ServerBrowserPasskeys();
   private readonly options: Options;
   private readonly contexts = new Map<string, Promise<BrowserContext>>();
   private readonly clearing = new Map<string, Promise<void>>();
@@ -173,13 +175,15 @@ export class ServerBrowserContexts {
     await NodeFSP.mkdir(directory, { recursive: true });
     const { executable, ...options } = await this.launchOptions();
     const { chromium } = loadPlaywright();
-    return this.launch(executable, (executablePath) =>
+    const context = await this.launch(executable, (executablePath) =>
       chromium.launchPersistentContext(directory, {
         ...options,
         ...contextOptions,
         executablePath,
       }),
     );
+    this.passkeys.saveTo(context, NodePath.join(directory, "t3-passkeys.json"));
+    return context;
   }
 
   private profileDirectory(profileId: string) {
@@ -220,6 +224,7 @@ export class ServerBrowserContexts {
         this.contexts.delete(key);
         const context = await pending.catch(() => undefined);
         await context?.close();
+        if (context) await this.passkeys.close(context);
       }
       await NodeFSP.rm(this.profileDirectory(profileId), { recursive: true, force: true });
     })();
@@ -238,7 +243,11 @@ export class ServerBrowserContexts {
 
   private async dispose() {
     await Promise.allSettled(
-      [...this.contexts.values()].map(async (pending) => (await pending).close()),
+      [...this.contexts.values()].map(async (pending) => {
+        const context = await pending;
+        await context.close();
+        await this.passkeys.close(context);
+      }),
     );
     const browser = await this.browser?.catch(() => undefined);
     await browser?.close().catch(constVoid);

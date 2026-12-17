@@ -43,6 +43,7 @@ import * as PreviewBrowser from "./PreviewBrowser.ts";
 vi.mock("./ServerBrowserContexts.ts", () => ({
   presentAsChrome: async () => {},
   ServerBrowserContexts: class {
+    readonly passkeys = { attach: async () => {} };
     private readonly onClose: ((context: BrowserContext) => void) | undefined;
     constructor(options: { onContextClose?: (context: BrowserContext) => void }) {
       this.onClose = options.onContextClose;
