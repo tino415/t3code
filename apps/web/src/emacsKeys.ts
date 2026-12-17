@@ -16,10 +16,11 @@ const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 
 export function installEmacsKeys(
   target: Window,
-  options: { platform?: string; isEnabled?: () => boolean } = {},
+  options: { platform?: string; isEnabled?: () => boolean; android?: boolean } = {},
 ) {
   if (isMacPlatform(options.platform ?? navigator.platform)) return () => {};
   const isEnabled = options.isEnabled ?? (() => getClientSettings().emacsKeysEnabled);
+  const android = options.android ?? /Android/i.test(navigator.userAgent);
   let prefixTarget: EventTarget | null = null;
   let replay: KeyboardEvent | null = null;
 
@@ -31,32 +32,48 @@ export function installEmacsKeys(
     if (event === replay || MODIFIER_KEYS.has(event.key)) return;
     const prefixed = prefixTarget !== null && prefixTarget === event.target;
     clearPrefix();
-    if (
-      event.shiftKey ||
-      event.altKey ||
-      event.metaKey ||
-      event.isComposing ||
-      event.keyCode === 229
-    )
-      return;
+    if (event.shiftKey || event.altKey || event.metaKey) return;
+    // Android predictive typing marks hardware shortcuts as composing too.
+    if (event.keyCode === 229 || (event.isComposing && !android)) return;
     if ((!event.ctrlKey && !prefixed) || !isEnabled() || isTerminalFocused()) return;
     const field = event.composedPath()[0];
-    if (!field || !isEditableFocused(field)) return;
+    if (!field || !isEditableFocused(field) || field instanceof HTMLSelectElement) return;
+    if (
+      field instanceof HTMLInputElement &&
+      !/^(text|search|email|url|password|tel|number)$/.test(field.type)
+    )
+      return;
     const key = event.key.toLowerCase();
     const binding = EMACS_KEYS[key];
-    if (prefixed && event.key === "Escape") return claim(event);
-    if (!binding && key !== "j") return;
-    if (prefixed && event.ctrlKey && !event.repeat) return;
-    claim(event);
-    if (key === "j" && (!prefixed || event.repeat)) {
-      prefixTarget = event.target;
+    if (prefixed) {
+      if (event.key === "Escape") return claim(event);
+      if (!binding && key !== "j") return;
+      if (key === "j" && event.repeat) {
+        prefixTarget = event.target;
+        return claim(event);
+      }
+      if (event.ctrlKey) return;
+      claim(event);
+      if (dispatchKey(field, event, key, true) && key === "a") {
+        target.document.execCommand("selectAll");
+      }
       return;
     }
+    if (key === "j") {
+      prefixTarget = event.target;
+      return claim(event);
+    }
+    if (!binding) return;
+    claim(event);
+    if (dispatchKey(field, event, binding.key, false)) {
+      target.getSelection()?.modify("move", ...binding.move);
+    }
+  }
 
-    // Synthetic keys reach widgets but have no browser default action.
+  function dispatchKey(field: EventTarget, event: KeyboardEvent, key: string, ctrlKey: boolean) {
     replay = new KeyboardEvent("keydown", {
-      key: prefixed ? key : binding!.key,
-      ctrlKey: prefixed,
+      key,
+      ctrlKey,
       repeat: event.repeat,
       bubbles: true,
       cancelable: true,
@@ -64,12 +81,7 @@ export function installEmacsKeys(
     });
     const unhandled = field.dispatchEvent(replay);
     replay = null;
-    if (!unhandled) return;
-    if (prefixed) {
-      if (key === "a") target.document.execCommand("selectAll");
-    } else if (binding) {
-      target.getSelection()?.modify("move", ...binding.move);
-    }
+    return unhandled;
   }
 
   target.addEventListener("keydown", onKeyDown, true);

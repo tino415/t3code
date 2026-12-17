@@ -1191,7 +1191,9 @@ export function ChatSettingsPanel() {
             control={
               <Switch
                 checked={settings.emacsKeysEnabled}
-                onCheckedChange={(checked) => updateSettings({ emacsKeysEnabled: Boolean(checked) })}
+                onCheckedChange={(checked) =>
+                  updateSettings({ emacsKeysEnabled: Boolean(checked) })
+                }
                 aria-label="Emacs keys"
               />
             }

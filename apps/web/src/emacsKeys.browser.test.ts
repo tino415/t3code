@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { installEmacsKeys } from "./emacsKeys";
 
-function setup({ platform = "Linux", enabled = true, terminal = false } = {}) {
+function setup({ platform = "Linux", enabled = true, terminal = false, android = false } = {}) {
   const field = document.createElement("textarea");
   field.value = "line one\nline two\nline three";
   field.style.fontFamily = "monospace";
@@ -9,7 +9,8 @@ function setup({ platform = "Linux", enabled = true, terminal = false } = {}) {
   document.body.append(field);
   field.focus();
   field.setSelectionRange(13, 13);
-  const uninstall = installEmacsKeys(window, { platform, isEnabled: () => enabled });
+  const options = { platform, isEnabled: () => enabled, android };
+  const uninstall = installEmacsKeys(window, options);
   const received: KeyboardEvent[] = [];
   const record = (event: KeyboardEvent) => received.push(event);
   window.addEventListener("keydown", record);
@@ -43,6 +44,23 @@ it("moves by character, line and line boundary with no physical key code", () =>
     expect(fixture.field.selectionStart).toBe(position);
     expect(fixture.field.selectionEnd).toBe(position);
   }
+});
+
+it("handles Android hardware shortcuts during predictive typing but leaves IME input alone", () => {
+  using fixture = setup({ platform: "Linux armv81", android: true });
+  for (const keyCode of [229, 70]) {
+    const event = new KeyboardEvent("keydown", {
+      key: "f",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+      keyCode,
+    });
+    fixture.field.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(keyCode === 70);
+  }
+  expect(fixture.field.selectionStart).toBe(14);
 });
 
 it("lets a widget consume the arrow before moving the caret", () => {
