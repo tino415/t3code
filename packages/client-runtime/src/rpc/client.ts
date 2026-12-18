@@ -69,6 +69,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion
   | typeof ORCHESTRATION_V2_WS_METHODS.searchThreadStream
+  | typeof ORCHESTRATION_V2_WS_METHODS.listThreadLinks
   | typeof WS_METHODS.subscribeAuthAccess
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle
@@ -442,10 +443,11 @@ function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTag, A>(
                         );
                       // Both end one stream while the session can stay healthy, so nothing else
                       // would replace it. A dead session is replaced by the supervisor, which
-                      // interrupts this retry through switchMap. A finite search must settle
+                      // interrupts this retry through switchMap. A finite search or listing must settle
                       // rather than restart, so it keeps waiting for the next session.
                       const resubscribesOnSameSession =
-                        tag !== ORCHESTRATION_V2_WS_METHODS.searchThreadStream;
+                        tag !== ORCHESTRATION_V2_WS_METHODS.searchThreadStream &&
+                        tag !== ORCHESTRATION_V2_WS_METHODS.listThreadLinks;
                       if (isTransportFailure && !resubscribesOnSameSession) {
                         return Stream.fromEffect(
                           Effect.logWarning(

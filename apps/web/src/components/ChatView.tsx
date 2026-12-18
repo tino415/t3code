@@ -47,6 +47,10 @@ import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
+import { ChatLinkHints } from "./chat/ChatLinkHints";
+import { ChatLinkOpener, ChatLinkSearch } from "./chat/ChatLinkPicker";
+import { openChatLinkSearch, requestChatLinkHints } from "./chat/chatLinks";
+import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedirect";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
@@ -3426,6 +3430,15 @@ export default function ChatView(props: ChatViewProps) {
           return false;
         openThreadFind(activeThreadKey);
       },
+      "chat.linkHints": ({ event }) => {
+        if (embedded || event.repeat || activeThreadKey === null) return false;
+        if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return false;
+        requestChatLinkHints(activeThreadKey);
+      },
+      "chat.linkSearch": ({ event }) => {
+        if (embedded || event.repeat || activeThreadKey === null || !isServerThread) return false;
+        openChatLinkSearch(activeThreadKey, serverConfig?.threadLinks === true);
+      },
       "composer.cycleHost": ({ event }) => {
         if (!canChangeEnvironment) return false;
         if (event.repeat) return;
@@ -4273,6 +4286,23 @@ export default function ChatView(props: ChatViewProps) {
             onDrop={workspaceFileDropHandlers.onDrop}
           >
             <ThreadFind stepRef={findStepRef} onClose={focusComposerStable} />
+            {!embedded && activeThreadKey !== null ? (
+              <>
+                <ChatLinkHints threadKey={activeThreadKey} />
+                {isServerThread ? (
+                  <ChatLinkSearch
+                    threadKey={activeThreadKey}
+                    environmentId={activeThread.environmentId}
+                    threadId={activeThread.id}
+                  />
+                ) : null}
+                <ChatLinkOpener
+                  threadKey={activeThreadKey}
+                  cwd={gitCwd ?? undefined}
+                  threadRef={activeThreadRef ?? undefined}
+                />
+              </>
+            ) : null}
             {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}
             <ChatBannerLane
               environmentId={activeThread.environmentId}
@@ -4299,6 +4329,7 @@ export default function ChatView(props: ChatViewProps) {
                 if (!event.isPrimary || event.button !== 0) return;
                 lockSelectionDuringTimelineDrag(composerOverlayElement, view);
               }}
+              data-chat-link-scope={activeThreadKey ?? undefined}
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>

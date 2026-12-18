@@ -86,6 +86,22 @@ Combine with `!`, `&&`, `||`, and parentheses:
 
 > Tip: `mod+1`–`mod+9` default to `isDesktop` so they don't hijack browser tabs. Remove that condition in Settings if you want thread jumps on web.
 
+## Open links in the current thread
+
+`chat.linkHints` (`mod+alt+g`) puts a letter on each web, pull
+request, thread and file link you can see in the thread's messages. Type a link's letters to open
+it as a click would. **Escape** cancels and leaves your draft untouched. Scrolling or resizing
+cancels too, since the letters would no longer match. Links in code blocks, tool output and side
+panels get no letter.
+
+`chat.linkSearch` (`mod+alt+s`) lists every link in the thread, newest first, including messages
+not loaded yet. Type to filter by the link's text or address, then press **Enter** to open one.
+Link search requires server support; update an older server to enable it.
+
+Both default to working outside terminals and previews, and both are in the command palette.
+With Emacs keys on, `ctrl+j g` and `ctrl+j s` also start them from a text field, for keyboards
+where `ctrl+alt` is taken, such as Android's language switch.
+
 ## Precedence
 
 The last matching rule in `keybindings.json` wins, even across different commands. Place more specific rules after general ones.

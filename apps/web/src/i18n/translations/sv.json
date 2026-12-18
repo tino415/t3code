@@ -23774,5 +23774,20 @@
   "b26c77c24c16b5cb": "Emacs keys",
   "e7c47aa40349adec": "emacs ctrl control cursor caret arrow home end prefix keyboard android",
   "c1b21a9fbc700e40": "In text fields, Ctrl+N, P, F, B, A and E move the cursor like the arrow, Home and End keys. Ctrl+J, then the key, runs its usual shortcut.",
-  "02116fde4af8e292": "Reset emacs keys to default"
+  "02116fde4af8e292": "Reset emacs keys to default",
+  "b5d88770dcfdcee2": "No visible links",
+  "ed1b819a08574a34": "The links moved. Show the hints again.",
+  "8db5bfa451febe5f": "Some older messages could not be read, so this list may be partial.",
+  "bbef3454e7d1ca6a": "Reading older messages…",
+  "52f0794e7e499059": "Open a link from this chat",
+  "244513252f28aa37": "Search links in this chat…",
+  "bd1b7dcaebc94718": "Links",
+  "9282ca2cd4da2d09": "Could not read the links in this chat.",
+  "e4ba69b6afcd3c68": "Reading links…",
+  "ffcd2e128ebe5572": "No links match.",
+  "ebe2d138982aec94": "This chat has no links.",
+  "1ec996b8b2daa754": "This link cannot be opened",
+  "71fbee7a34620223": "Show link hints",
+  "4c9f2042de09d346": "Search links in current thread",
+  "173c7c8fa7a6a1ed": "Link search is unavailable on this server."
 }

@@ -321,6 +321,15 @@ const EMPTY_MARKDOWN_SKILLS: ReadonlyArray<ProviderMentionSkill> = [];
 const NO_EXTENSIONS: MarkdownExtensions = {};
 const shownStreamingIds = new Set<string>();
 
+/** Marks a link the keyboard hints and the link search can open. */
+function ChatLinkMarker({ children }: { children: ReactNode }) {
+  return (
+    <span data-chat-link="" className="contents">
+      {children}
+    </span>
+  );
+}
+
 const ARTIFACT_TEMPLATE_ICON_BY_KIND = {
   document: FileTextIcon,
   presentation: PresentationIcon,
@@ -1450,11 +1459,15 @@ function MarkdownCode({
       fileLinkMeta &&
       (windowsDrivePaths !== false || !isWindowsDrivePath(fileLinkMeta.filePath))
     ) {
-      return fileLinkChip(
-        fileLinkMeta,
-        `\`${codeText}\``,
-        true,
-        inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+      return (
+        <ChatLinkMarker>
+          {fileLinkChip(
+            fileLinkMeta,
+            `\`${codeText}\``,
+            true,
+            inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+          )}
+        </ChatLinkMarker>
       );
     }
   }
@@ -1626,12 +1639,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const label =
         written && parseChatThreadLinkHref(written, environmentId) === null ? written : null;
       return environmentId ? (
-        <MarkdownThreadLink
-          environmentId={environmentId}
-          threadRef={threadRef}
-          link={threadLink}
-          label={label}
-        />
+        <ChatLinkMarker>
+          <MarkdownThreadLink
+            environmentId={environmentId}
+            threadRef={threadRef}
+            link={threadLink}
+            label={label}
+          />
+        </ChatLinkMarker>
       ) : (
         <span>{label ?? gt`Thread`}</span>
       );
@@ -1905,10 +1920,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </a>
       );
       if (!faviconHost || !href) {
-        return link;
+        return hasText ? <ChatLinkMarker>{link}</ChatLinkMarker> : link;
       }
       if (pullRequestPreviewTarget !== null) {
-        return (
+        const preview = (
           <PullRequestLinkPreview
             link={link}
             originalUrl={href}
@@ -1950,11 +1965,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
             }
           />
         );
+        return hasText ? <ChatLinkMarker>{preview}</ChatLinkMarker> : preview;
       }
       if (issuePreviewTarget !== null) {
-        return <IssueLinkPreview link={link} originalUrl={href} target={issuePreviewTarget} />;
+        const issuePreview = (
+          <IssueLinkPreview link={link} originalUrl={href} target={issuePreviewTarget} />
+        );
+        return hasText ? <ChatLinkMarker>{issuePreview}</ChatLinkMarker> : issuePreview;
       }
-      return <SharedTooltipTrigger render={link} label={href} />;
+      const tooltip = <SharedTooltipTrigger render={link} label={href} />;
+      return hasText ? <ChatLinkMarker>{tooltip}</ChatLinkMarker> : tooltip;
     }
 
     const label = nodeToPlainText(children);
@@ -1969,12 +1989,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
     // Path, blank, and image-only labels render as a chip; any other label is the link itself.
     const labelledWithFile = isMarkdownFileLinkLabel(label, normalizedHref);
     // Media previews resolve the parsed host path; they do not understand the sandbox: scheme.
-    return fileLinkChip(
-      fileLinkMeta,
-      copyMarkdown,
-      labelledWithFile,
-      parseMarkdownSandboxFileLink(normalizedHref) ? undefined : normalizedHref,
-      labelledWithFile ? undefined : children,
+    return (
+      <ChatLinkMarker>
+        {fileLinkChip(
+          fileLinkMeta,
+          copyMarkdown,
+          labelledWithFile,
+          parseMarkdownSandboxFileLink(normalizedHref) ? undefined : normalizedHref,
+          labelledWithFile ? undefined : children,
+        )}
+      </ChatLinkMarker>
     );
   },
   code: MarkdownCode,

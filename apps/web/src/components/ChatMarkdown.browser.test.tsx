@@ -1,6 +1,7 @@
 import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import { readAloudText } from "@t3tools/shared/read-aloud";
+import { messageLinks } from "@t3tools/shared/threadFindText";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactElement } from "react";
 import { createPortal } from "react-dom";
@@ -242,6 +243,7 @@ vi.mock(import("../speech/readAloud"), async () => {
 
 import ChatMarkdown from "./ChatMarkdown";
 import { ChunkedMarkdown } from "./files/ChunkedMarkdown";
+import { chatLinkMarkdown, collectChatLinkHints, findChatLinkTarget } from "./chat/chatLinks";
 import {
   chatMarkdownClipboardPayload,
   serializeRenderedMarkdownFragment,
@@ -2025,4 +2027,61 @@ it("follows a link to a heading in a separate reply in the same pop-out", async 
   doc.querySelector("a")!.click();
   expect(popoutScroll).toHaveBeenCalledOnce();
   expect(mainScroll).not.toHaveBeenCalled();
+});
+
+describe("ChatMarkdown keyboard links", () => {
+  const threadRef = {
+    environmentId: EnvironmentId.make("workspace"),
+    threadId: ThreadId.make("thread"),
+  };
+  const cwd = "/school/physics";
+  const text = [
+    "Read [the docs](https://example.com/docs) and [PR 7](https://github.com/acme/app/pull/7).",
+    "",
+    "Then open [main](/elsewhere/main.ts:4) and `/elsewhere/app.ts:9`.",
+    "",
+    "```",
+    "https://example.com/in-code",
+    "```",
+  ].join("\n");
+
+  it("hints a message's links in reading order, and opens a searched link as its click does", async () => {
+    setup();
+    using openFile = vi
+      .spyOn(useRightPanelStore.getState(), "openFile")
+      .mockImplementation(() => {});
+    await using screen = await render(
+      <div data-timeline-row-kind="message">
+        <ChatMarkdown text={text} cwd={cwd} threadRef={threadRef} />
+      </div>,
+    );
+    await expect.element(screen.getByText("the docs")).toBeVisible();
+    const hints = collectChatLinkHints(screen.container);
+    expect(hints.map((hint) => [hint.label, hint.element.getAttribute("href")])).toEqual([
+      ["a", "https://example.com/docs"],
+      ["s", "https://github.com/acme/app/pull/7"],
+      ["d", "/elsewhere/main.ts:4"],
+      ["f", "/elsewhere/app.ts:9"],
+    ]);
+
+    const searched = messageLinks({ role: "assistant", text }, cwd);
+    expect(searched).toHaveLength(hints.length);
+    for (const [index, link] of searched.entries()) {
+      await using opener = await render(
+        <ChatMarkdown text={chatLinkMarkdown(link)} cwd={cwd} threadRef={threadRef} />,
+      );
+      const target = findChatLinkTarget(opener.container);
+      expect(target?.getAttribute("href")).toBe(hints[index]!.element.getAttribute("href"));
+      if (link.destination.startsWith("/elsewhere/")) {
+        await act(async () => hints[index]!.element.click());
+        await act(async () => target!.click());
+      }
+    }
+    expect(openFile.mock.calls).toEqual([
+      [threadRef, "/elsewhere/main.ts", 4],
+      [threadRef, "/elsewhere/main.ts", 4],
+      [threadRef, "/elsewhere/app.ts", 9],
+      [threadRef, "/elsewhere/app.ts", 9],
+    ]);
+  });
 });

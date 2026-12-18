@@ -23,6 +23,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Statement from "effect/sql/Statement";
+import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -579,6 +580,43 @@ describe("V2 thread find", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect(
+    "streams each link destination once, newest message first, beyond the history window",
+    () =>
+      Effect.gen(function* () {
+        const projection = yield* setup;
+        yield* putItems([
+          item(
+            "oldest",
+            1,
+            "[Old label](https://example.com/dup) and [a](https://example.com/a) and `  src/padded.ts `",
+            "user_message",
+          ),
+          ...Array.from({ length: 128 }, (_, i) => item(`filler:${i}`, i + 2, "no links here")),
+          item(
+            "newest",
+            130,
+            "[New label](https://example.com/dup), [one](https://example.com/b#one) [two](https://example.com/b#two)",
+          ),
+        ]);
+        const frames = yield* Stream.runCollect(projection.listThreadLinksStream({ threadId }));
+        assert.deepEqual(
+          frames.map((frame) => frame.complete),
+          [false, false, true],
+        );
+        assert.deepEqual(
+          frames.flatMap((frame) => frame.links.map(({ label, href }) => [label, href])),
+          [
+            ["New label", "https://example.com/dup"],
+            ["one", "https://example.com/b#one"],
+            ["two", "https://example.com/b#two"],
+            ["a", "https://example.com/a"],
+            ["", "src/padded.ts"],
+          ],
+        );
+      }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("invalidates cached counts when streamed text changes or a run rolls back", () =>
     Effect.gen(function* () {
       const projection = yield* setup;
@@ -713,6 +751,10 @@ describe("V2 thread find", () => {
       yield* commit([{ ...deleted, id: EventId.make("deleted"), type: "thread.deleted" }]);
       const error = yield* Effect.flip(projection.searchThread({ threadId, query: "needle" }));
       assert.equal(error._tag, "ProjectionStoreThreadNotFoundError");
+      const linksError = yield* Effect.flip(
+        Stream.runCollect(projection.listThreadLinksStream({ threadId })),
+      );
+      assert.equal(linksError._tag, "ProjectionStoreThreadNotFoundError");
       const historyError = yield* Effect.flip(
         projection.getThreadHistoryPage(
           threadId,
