@@ -7,6 +7,7 @@ import {
   type OrchestrationV2ThreadLinkMetadata,
   type OrchestrationGetTurnDiffResult,
   type OrchestrationV2GetTurnItemInput,
+  type OrchestrationV2ListThreadLinksResult,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -231,6 +232,23 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       tag: ORCHESTRATION_V2_WS_METHODS.searchThreadStream,
       completeWhen: (result) => result.complete !== false,
       idleTtlMs: 0,
+    }),
+    threadLinks: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:orchestration:thread-links",
+      tag: ORCHESTRATION_V2_WS_METHODS.listThreadLinks,
+      completeWhen: (result) => result.complete,
+      idleTtlMs: 0,
+      transform: (frames) =>
+        frames.pipe(
+          Stream.scan(
+            (): OrchestrationV2ListThreadLinksResult => ({ links: [], complete: false }),
+            (found, frame) => ({
+              links: [...found.links, ...frame.links],
+              complete: frame.complete,
+            }),
+          ),
+          Stream.drop(1),
+        ),
     }),
     threadSearch: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-search",
