@@ -4,18 +4,19 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeUtil from "node:util";
 import type { BrowserContext, CDPSession } from "playwright-core";
-import type { Protocol } from "playwright-core/types/protocol";
 
-type Credential = Protocol.WebAuthn.Credential;
+// playwright-core's package exports hide `types/protocol`, so the CDP types come from `send`.
+type CdpResult = Awaited<ReturnType<CDPSession["send"]>>;
+type Credential = Extract<CdpResult, { credentials: unknown }>["credentials"][number];
 
-const AUTHENTICATOR: Protocol.WebAuthn.VirtualAuthenticatorOptions = {
+const AUTHENTICATOR = {
   protocol: "ctap2",
   transport: "internal",
   hasResidentKey: true,
   hasUserVerification: true,
   isUserVerified: true,
   automaticPresenceSimulation: true,
-};
+} as const;
 
 /** Chromium gives each page its own authenticator, so one context's pages share passkeys through here. */
 export class ServerBrowserPasskeys {
@@ -64,10 +65,13 @@ class PasskeySet {
   private work = Promise.resolve();
   private closed = false;
 
-  constructor(
-    private readonly file: string | null,
-    private readonly previousSave: Promise<void>,
-  ) {}
+  private readonly file: string | null;
+  private readonly previousSave: Promise<void>;
+
+  constructor(file: string | null, previousSave: Promise<void>) {
+    this.file = file;
+    this.previousSave = previousSave;
+  }
 
   async attach(cdp: CDPSession) {
     await (this.loaded ??= this.load());

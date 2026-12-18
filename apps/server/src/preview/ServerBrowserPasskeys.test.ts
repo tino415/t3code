@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off - Drives a real Chromium against passkey files on disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
