@@ -47,6 +47,8 @@ import {
   ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
   orchestrationV2RunWorkStartedAt,
   type OrchestrationV2ThreadLinkMetadata,
+  type OrchestrationV2ListThreadLinksInput,
+  type OrchestrationV2ListThreadLinksResult,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2SearchThreadResult,
   type OrchestrationV2ThreadHistoryPage,
@@ -906,6 +908,9 @@ export interface OlderSettledThreadsListing {
 }
 
 export interface ProjectionStoreV2Shape {
+  readonly listThreadLinksStream: (
+    input: OrchestrationV2ListThreadLinksInput,
+  ) => Stream.Stream<OrchestrationV2ListThreadLinksResult, ProjectionStoreV2Error>;
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, ProjectionStoreV2Error>;
@@ -11322,8 +11327,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ),
       );
 
-    const { searchThread, searchThreadStream } = yield* makeThreadFind((threadId) =>
-      readSnapshotTimelineIndex(threadId, false).pipe(Effect.map((index) => index.visible)),
+    const { searchThread, searchThreadStream, listThreadLinksStream } = yield* makeThreadFind(
+      (threadId) =>
+        readSnapshotTimelineIndex(threadId, false).pipe(Effect.map((index) => index.visible)),
     );
 
     /**
@@ -15488,6 +15494,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTimelinePage: readOnReader(getTimelinePage),
       getThreadHistoryPage: readOnReader(getThreadHistoryPage),
       searchThread: readOnReader(searchThread),
+      listThreadLinksStream,
       searchThreadStream,
       getThreadAttachmentIds: readOnReader(getThreadAttachmentIds),
       isRunShownByLiveFork: readOnReader(isRunShownByLiveFork),

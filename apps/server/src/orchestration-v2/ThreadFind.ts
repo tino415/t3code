@@ -1,5 +1,8 @@
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
+  type OrchestrationV2ListThreadLinksInput,
+  type OrchestrationV2ListThreadLinksResult,
+  type OrchestrationV2ThreadLink,
   OrchestrationV2TurnItemJson,
   OrchestrationV2SearchThreadInput,
   type OrchestrationV2ProjectedTurnItem,
@@ -36,6 +39,8 @@ import {
   ProjectionStoreThreadNotFoundError,
   type ProjectionStoreV2Error,
 } from "./ProjectionStore.ts";
+
+const LINK_FRAME_MESSAGES = 64;
 
 interface FindRow {
   readonly position: number;
@@ -403,6 +408,15 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
     }),
     idleTimeToLive: "1 minute",
   });
+  const readCwd = Effect.fn("ThreadFind.readCwd")(function* (threadId: ThreadId) {
+    const active = yield* sql<{ cwd: string | null }>`
+      SELECT COALESCE(json_extract(t.payload_json, '$.worktreePath'), p.workspace_root) AS cwd
+      FROM orchestration_v2_projection_threads t JOIN projection_projects p ON p.project_id = t.project_id
+      WHERE t.thread_id = ${threadId} AND t.deleted_at IS NULL AND p.deleted_at IS NULL
+    `;
+    if (!active[0]) return yield* new ProjectionStoreThreadNotFoundError({ threadId });
+    return active[0].cwd ?? undefined;
+  });
   const snapshot = Effect.fn("ThreadFind.snapshot")(
     function* (
       input: OrchestrationV2SearchThreadInput,
@@ -548,6 +562,11 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         ),
       ),
   );
+  const decodePayload = (threadId: ThreadId) => (row: FindPayload) =>
+    decodeItem(row.payload).pipe(
+      Effect.map((item) => ({ ...row, item })),
+      Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause })),
+    );
   const searchThreadStream = (input: OrchestrationV2SearchThreadInput) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -558,13 +577,7 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         const { cwd, sequence, cacheKey, documentKey } = data;
         const payloads = data.payloads ?? [];
         const toolPayloads = data.toolPayloads ?? [];
-        const decode = (row: FindPayload) =>
-          decodeItem(row.payload).pipe(
-            Effect.map((item) => ({ ...row, item })),
-            Effect.mapError(
-              (cause) => new ProjectionStoreReadError({ threadId: input.threadId, cause }),
-            ),
-          );
+        const decode = decodePayload(input.threadId);
         // An answered question card shows its questions and answers, including an answer sent
         // during the same run, which must not match again as its own message.
         const foldedAnswerRunIds = new Map<string, OrchestrationV2TurnItem["runId"]>();
@@ -766,7 +779,94 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         return Stream.fromEffect(finish);
       }),
     );
+  const linkSnapshot = Effect.fn("ThreadFind.linkSnapshot")(
+    function* (threadId: ThreadId) {
+      const cwd = yield* readCwd(threadId);
+      const index = yield* readIndex(threadId);
+      const candidates = index
+        .map((row, position) => ({ ...row, position }))
+        .filter((row) =>
+          ["user_message", "assistant_message", "user_input_request"].includes(row.item.type),
+        );
+      const payloads: FindPayload[] = [];
+      for (let start = 0; start < candidates.length; start += 128) {
+        payloads.push(...(yield* load(threadId, candidates.slice(start, start + 128))));
+      }
+      return { cwd, payloads };
+    },
+    (effect) => sql.withTransaction(effect).pipe(NodeSqliteClient.readOnly),
+    (effect, threadId) =>
+      effect.pipe(
+        Effect.mapError((cause) =>
+          isSnapshotError(cause) ? cause : new ProjectionStoreReadError({ threadId, cause }),
+        ),
+      ),
+  );
+  const listThreadLinksStream = ({ threadId }: OrchestrationV2ListThreadLinksInput) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const { cwd, payloads } = yield* linkSnapshot(threadId);
+        const { messageLinks } = yield* loadThreadFindText;
+        const drivePaths = yield* windowsDrivePaths;
+        const decode = decodePayload(threadId);
+        // Answers shown inside question cards are not messages of their own.
+        const foldedAnswerRunIds = new Map<string, OrchestrationV2TurnItem["runId"]>();
+        for (const payload of payloads) {
+          if (payload.type !== "user_input_request") continue;
+          const { item } = yield* decode(payload);
+          if (item.type === "user_input_request" && item.questionAnswer)
+            foldedAnswerRunIds.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
+        }
+        const newestFirst = payloads
+          .filter(
+            (row) =>
+              row.type !== "user_input_request" &&
+              !(row.type === "user_message" && foldedAnswerRunIds.get(row.entryId) === row.runId),
+          )
+          .toReversed();
+        const frames = Array.from(
+          { length: Math.max(1, Math.ceil(newestFirst.length / LINK_FRAME_MESSAGES)) },
+          (_, frame) =>
+            newestFirst.slice(frame * LINK_FRAME_MESSAGES, (frame + 1) * LINK_FRAME_MESSAGES),
+        );
+        const seen = new Set<string>();
+        return Stream.fromIterable(frames.entries()).pipe(
+          Stream.mapEffect(
+            // One call per frame, inside the RPC's own span.
+            Effect.fnUntraced(function* ([frame, rows]) {
+              const links: OrchestrationV2ThreadLink[] = [];
+              for (const row of rows) {
+                const { item } = yield* decode(row);
+                if (item.type !== "user_message" && item.type !== "assistant_message") continue;
+                const role = item.type === "user_message" ? "user" : "assistant";
+                const context = item.type === "user_message" ? item.context : undefined;
+                const found = messageLinks({ role, text: item.text, context }, cwd, {
+                  homeDirectory,
+                  windowsDrivePaths: drivePaths,
+                });
+                for (const link of found) {
+                  const href = link.href.trim();
+                  if (seen.has(link.destination) || href === "" || href.length > 4_096) continue;
+                  seen.add(link.destination);
+                  links.push({
+                    label: link.label.slice(0, 500),
+                    href,
+                    code: link.code,
+                  });
+                }
+                yield* Effect.yieldNow;
+              }
+              return {
+                links,
+                complete: frame === frames.length - 1,
+              } satisfies OrchestrationV2ListThreadLinksResult;
+            }),
+          ),
+        );
+      }),
+    );
   return {
+    listThreadLinksStream,
     searchThreadStream,
     searchThread: (input: OrchestrationV2SearchThreadInput) =>
       searchThreadStream(input).pipe(

@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { installEmacsKeys } from "./emacsKeys";
+import { installEmacsKeys, subscribePrefixCommand } from "./emacsKeys";
 
 function setup({ platform = "Linux", enabled = true, terminal = false, android = false } = {}) {
   const field = document.createElement("textarea");
@@ -90,6 +90,24 @@ it("replays the displaced shortcut once and passes through a held Ctrl", () => {
   expect(fixture.received[1]).toBe(toggle);
 });
 
+it("starts the link commands after the prefix without typing the key", () => {
+  using fixture = setup();
+  const commands: string[] = [];
+  using _subscription = {
+    [Symbol.dispose]: subscribePrefixCommand(window, (c) => commands.push(c)),
+  };
+  for (const key of ["g", "s"]) {
+    fixture.press("j");
+    expect(fixture.press(key, false).defaultPrevented).toBe(true);
+  }
+  expect(commands).toEqual(["chat.linkHints", "chat.linkSearch"]);
+  expect(fixture.received).toEqual([]);
+  expect(fixture.field.value).toBe("line one\nline two\nline three");
+  const plain = fixture.press("g", false);
+  expect(plain.defaultPrevented).toBe(false);
+  expect(commands).toHaveLength(2);
+});
+
 it("cancels the prefix on Escape and leaves unrelated keys alone", () => {
   using fixture = setup();
   fixture.press("j");
@@ -108,9 +126,16 @@ it.each([{ enabled: false }, { platform: "MacIntel" }, { terminal: true }])(
   "keeps the original Ctrl+N for %o",
   (options) => {
     using fixture = setup(options);
+    const commands: string[] = [];
+    using _subscription = {
+      [Symbol.dispose]: subscribePrefixCommand(window, (c) => commands.push(c)),
+    };
     const original = fixture.press("n");
     expect(fixture.received[0]).toBe(original);
     expect(original.defaultPrevented).toBe(false);
     expect(fixture.field.selectionStart).toBe(13);
+    fixture.press("j");
+    expect(fixture.press("g", false).defaultPrevented).toBe(false);
+    expect(commands).toEqual([]);
   },
 );

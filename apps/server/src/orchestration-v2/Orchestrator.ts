@@ -25,6 +25,8 @@ import { managedRuntimeModeCeilingMessage } from "@t3tools/contracts/managedPoli
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   type OrchestrationV2ThreadLinkMetadata,
+  type OrchestrationV2ListThreadLinksInput,
+  type OrchestrationV2ListThreadLinksResult,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2SearchThreadResult,
   type OrchestrationV2ThreadHistoryPage,
@@ -664,6 +666,9 @@ export interface OrchestratorV2Shape {
     readonly requestedAt: DateTime.Utc;
     readonly requestedSequence: number;
   }) => Effect.Effect<"applied" | "superseded", OrchestratorV2Error>;
+  readonly listThreadLinksStream: (
+    input: OrchestrationV2ListThreadLinksInput,
+  ) => Stream.Stream<OrchestrationV2ListThreadLinksResult, OrchestratorV2Error>;
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, OrchestratorV2Error>;
@@ -22190,6 +22195,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
       );
     }),
+    listThreadLinksStream: (input) =>
+      projectionStore
+        .listThreadLinksStream(input)
+        .pipe(
+          Stream.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: input.threadId, cause }),
+          ),
+        ),
     searchThreadStream: (input) =>
       projectionStore
         .searchThreadStream(input)

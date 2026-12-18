@@ -1,4 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type { RelayClientInstallProgressEvent } from "@t3tools/contracts/relayClient";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerConfig, ServerLifecycleStreamEvent } from "@t3tools/contracts/server";
@@ -325,6 +326,42 @@ describe("environment RPC", () => {
     resumesOnTheSameSession(
       Stream.fromEffect(decodeNumber("not a number").pipe(Effect.orDie)).pipe(Stream.drain),
     ),
+  );
+
+  it.effect(
+    "does not resubscribe a finite listing on the same session after a transport failure",
+    () =>
+      Effect.gen(function* () {
+        let subscriptions = 0;
+        const client = {
+          [ORCHESTRATION_V2_WS_METHODS.listThreadLinks]: () => {
+            subscriptions += 1;
+            return Stream.fail(
+              new RpcClientError.RpcClientError({
+                reason: new RpcClientError.RpcClientDefect({
+                  message: "stream failed",
+                  cause: new Error("stream failed"),
+                }),
+              }),
+            );
+          },
+        } as unknown as WsRpcProtocolClient;
+        const { activeSession, supervisor } = yield* makeHarness();
+
+        yield* SubscriptionRef.set(activeSession, Option.some(session(client)));
+        const fiber = yield* subscribe(ORCHESTRATION_V2_WS_METHODS.listThreadLinks, {
+          threadId: ThreadId.make("thread-1"),
+        }).pipe(
+          Stream.runDrain,
+          Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+          Effect.forkChild,
+        );
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust("1 minute");
+        yield* Fiber.interrupt(fiber);
+
+        expect(subscriptions).toBe(1);
+      }),
   );
 
   it.effect(

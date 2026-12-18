@@ -71,6 +71,7 @@ import {
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadStreamItem,
+  OrchestrationV2ListThreadLinksError,
   OrchestrationV2SearchThreadError,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2DispatchCommandError,
@@ -2491,6 +2492,7 @@ export const layerServerConfigWsRpc = (options: {
           threadSnapshotPagination: true,
           threadFind: true,
           threadFindProgressive: true,
+          threadLinks: true,
           threadFindServerSkills: true,
           secretProviderSettings: true,
           secretReferences: true,
@@ -3798,6 +3800,10 @@ const layerWsRpc = (
                 Effect.map((resolved) => threadManagement.searchThreadStream(resolved)),
               ),
             ).pipe(Stream.mapError((cause) => new OrchestrationV2SearchThreadError({ cause }))),
+          [ORCHESTRATION_V2_WS_METHODS.listThreadLinks]: (input) =>
+            threadManagement
+              .listThreadLinksStream(input)
+              .pipe(Stream.mapError((cause) => new OrchestrationV2ListThreadLinksError({ cause }))),
           [ORCHESTRATION_V2_WS_METHODS.searchThreads]: (input) =>
             ThreadSearch.searchThreadsWithOlderSettledRows({
               request: input,
