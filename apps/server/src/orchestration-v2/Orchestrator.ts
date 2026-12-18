@@ -1,5 +1,7 @@
 import type {
   GuestShareId,
+  OrchestrationV2ListThreadLinksInput,
+  OrchestrationV2ListThreadLinksResult,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
   OrchestrationV2ThreadHistoryPage,
@@ -385,6 +387,9 @@ export interface OrchestratorV2Shape {
     readonly threadId: ThreadId;
     readonly limitRecovery: OrchestrationV2LimitRecoveryUpdate;
   }) => Effect.Effect<void, OrchestratorV2Error>;
+  readonly listThreadLinksStream: (
+    input: OrchestrationV2ListThreadLinksInput,
+  ) => Stream.Stream<OrchestrationV2ListThreadLinksResult, OrchestratorV2Error>;
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, OrchestratorV2Error>;
@@ -14128,6 +14133,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
       );
     }),
+    listThreadLinksStream: (input) =>
+      projectionStore
+        .listThreadLinksStream(input)
+        .pipe(
+          Stream.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: input.threadId, cause }),
+          ),
+        ),
     searchThreadStream: (input) =>
       projectionStore
         .searchThreadStream(input)

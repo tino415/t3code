@@ -153,6 +153,20 @@ update an older server to enable it. Select **Retry** if a search fails. It defa
 `mod+f` outside terminals and previews. Press **Enter** or **Shift+Enter** to move between matches,
 and **Escape** to close find.
 
+## Open links in the current thread
+
+`chat.linkHints` (`mod+alt+g`) puts a letter on each web, pull
+request, thread and file link you can see in the thread's messages. Type a link's letters to open
+it as a click would. **Escape** cancels and leaves your draft untouched. Scrolling or resizing
+cancels too, since the letters would no longer match. Links in code blocks, tool output and side
+panels get no letter.
+
+`chat.linkSearch` (`mod+alt+s`) lists every link in the thread, newest first, including messages
+not loaded yet. Type to filter by the link's text or address, then press **Enter** to open one.
+Link search requires server support; update an older server to enable it.
+
+Both default to working outside terminals and previews, and both are in the command palette.
+
 ## Precedence
 
 The last rule whose key and condition both match wins, even if it belongs to a

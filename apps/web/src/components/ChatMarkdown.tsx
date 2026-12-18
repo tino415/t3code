@@ -262,6 +262,15 @@ export interface ChatMarkdownContextReference {
 const EMPTY_MARKDOWN_SKILLS: ReadonlyArray<ServerProviderSkill> = [];
 const EMPTY_REMARK_PLUGINS: NonNullable<ReactMarkdownOptions["remarkPlugins"]> = [];
 
+/** Marks a link the keyboard hints and the link search can open. */
+function ChatLinkMarker({ children }: { children: ReactNode }) {
+  return (
+    <span data-chat-link="" className="contents">
+      {children}
+    </span>
+  );
+}
+
 const ARTIFACT_TEMPLATE_ICON_BY_KIND = {
   document: FileTextIcon,
   presentation: PresentationIcon,
@@ -1099,7 +1108,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       // An autolink's text is its own URL, which is no label.
       const label = written && parseThreadLinkHref(written) === null ? written : null;
       return environmentId ? (
-        <MarkdownThreadLink environmentId={environmentId} link={threadLink} label={label} />
+        <ChatLinkMarker>
+          <MarkdownThreadLink environmentId={environmentId} link={threadLink} label={label} />
+        </ChatLinkMarker>
       ) : (
         <span>{label ?? "Thread"}</span>
       );
@@ -1293,7 +1304,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         return link;
       }
       if (pullRequestPreviewTarget !== null) {
-        return (
+        const preview = (
           <PullRequestLinkPreview
             link={link}
             originalUrl={href}
@@ -1315,13 +1326,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
             onOpenFallback={openDeferredMarkdownLink}
           />
         );
+        return hasText ? <ChatLinkMarker>{preview}</ChatLinkMarker> : preview;
       }
-      return (
+      const tooltip = (
         <Tooltip>
           <TooltipTrigger render={link} />
           <TooltipPopup side="top">{href}</TooltipPopup>
         </Tooltip>
       );
+      return hasText ? <ChatLinkMarker>{tooltip}</ChatLinkMarker> : tooltip;
     }
 
     const label = nodeToPlainText(children);
@@ -1332,7 +1345,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       source.startsWith("[") && source.includes("](")
         ? source
         : `[${(label || fileLinkMeta.basename).replace(/[\\[\]]/g, "\\$&")}](${normalizedHref})`;
-    const chip = fileLinkChip(fileLinkMeta, copyMarkdown, normalizedHref);
+    const chip = (
+      <ChatLinkMarker>{fileLinkChip(fileLinkMeta, copyMarkdown, normalizedHref)}</ChatLinkMarker>
+    );
     return isMarkdownFileLinkLabel(label, normalizedHref) ? (
       chip
     ) : (
@@ -1361,10 +1376,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
         inlineCodeFileLinkMetaByText.get(codeText.trim()) ??
         resolveInlineCodeFileLinkMeta(codeText, cwd, imageBaseDir ?? cwd);
       if (fileLinkMeta) {
-        return fileLinkChip(
-          fileLinkMeta,
-          `\`${codeText}\``,
-          inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+        return (
+          <ChatLinkMarker>
+            {fileLinkChip(
+              fileLinkMeta,
+              `\`${codeText}\``,
+              inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+            )}
+          </ChatLinkMarker>
         );
       }
       return (

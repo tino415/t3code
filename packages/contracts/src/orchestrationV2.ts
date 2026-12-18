@@ -3580,6 +3580,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   searchThreads: "orchestration.searchThreads",
   searchThread: "orchestration.searchThread",
   searchThreadStream: "orchestration.searchThreadStream",
+  listThreadLinks: "orchestration.listThreadLinks",
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
   getWorktreeThreadIds: "orchestration.getWorktreeThreadIds",
@@ -4200,6 +4201,32 @@ export class OrchestrationV2SearchThreadError extends Schema.TaggedError<Orchest
 ) {
   override get message(): string {
     return "Could not search this thread. Please retry.";
+  }
+}
+
+export const OrchestrationV2ListThreadLinksInput = Schema.Struct({ threadId: ThreadId });
+export type OrchestrationV2ListThreadLinksInput = typeof OrchestrationV2ListThreadLinksInput.Type;
+
+export const OrchestrationV2ThreadLink = Schema.Struct({
+  label: Schema.String.check(Schema.isMaxLength(500)),
+  href: TrimmedNonEmptyString.check(Schema.isMaxLength(4_096)),
+  code: Schema.Boolean,
+});
+export type OrchestrationV2ThreadLink = typeof OrchestrationV2ThreadLink.Type;
+
+/** Each frame adds links from older messages; the last one has `complete: true`. */
+export const OrchestrationV2ListThreadLinksResult = Schema.Struct({
+  links: Schema.Array(OrchestrationV2ThreadLink),
+  complete: Schema.Boolean,
+});
+export type OrchestrationV2ListThreadLinksResult = typeof OrchestrationV2ListThreadLinksResult.Type;
+
+export class OrchestrationV2ListThreadLinksError extends Schema.TaggedError<OrchestrationV2ListThreadLinksError>()(
+  "OrchestrationV2ListThreadLinksError",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Could not list the links in this thread. Please retry.";
   }
 }
 

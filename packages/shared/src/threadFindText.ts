@@ -26,6 +26,7 @@ import {
   parseComposerContextHref,
 } from "./composerContextReferences.ts";
 import { assistantCitationLabel, parseAssistantCitationHref } from "./assistantCitations.ts";
+import { parseThreadLinkHref } from "./threadLinks.ts";
 import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts";
 import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "./proposedPlanText.ts";
 import { unified } from "unified";
@@ -232,4 +233,81 @@ export function searchableMessageSegments(
     skills,
     shouldPreserveAssistantLineBreaks(message.text),
   );
+}
+
+export interface MessageLink {
+  /** The written text; empty for an autolink. */
+  readonly label: string;
+  readonly href: string;
+  /** Written as inline code, which renders as a file chip. */
+  readonly code: boolean;
+  /** Where the link leads: the resolved path and position of a file, otherwise the href. */
+  readonly destination: string;
+}
+
+function plainText(node: TextTree): string {
+  return node.value ?? (node.children ?? []).map(plainText).join("");
+}
+
+function isWebHref(href: string): boolean {
+  try {
+    const url = new URL(href.startsWith("//") ? `https:${href}` : href);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function anchorLink(node: TextTree, href: string, userMessage: boolean, cwd: string | undefined) {
+  if (parseAssistantCitationHref(href)) return null;
+  const written = plainText(node).trim();
+  if (parseThreadLinkHref(href)) {
+    return {
+      label: parseThreadLinkHref(written) === null ? written : "",
+      href,
+      code: false,
+      destination: href,
+    };
+  }
+  if (userMessage && parseComposerContextHref(href)) return null;
+  const file = resolveMarkdownFileLinkTarget(href, cwd);
+  if (file) return { label: written, href, code: false, destination: file };
+  if (!written || !isWebHref(href)) return null;
+  return { label: written === href ? "" : written, href, code: false, destination: href };
+}
+
+/** The links a message shows, in reading order, as the chat renders them clickable. */
+export function messageLinks(
+  message: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "context">,
+  cwd?: string,
+): readonly MessageLink[] {
+  const userMessage = message.role === "user";
+  if (userMessage && isAttachmentOnlyBootstrapPrompt(message.text)) return [];
+  const text =
+    userMessage && !message.context ? upgradeLegacyContextMessage(message.text).text : message.text;
+  const processor = userMessage
+    ? userProcessor
+    : shouldPreserveAssistantLineBreaks(text)
+      ? assistantBreaksProcessor
+      : assistantProcessor;
+  const links: MessageLink[] = [];
+  const visit = (node: TextTree) => {
+    if (node.tagName === "pre") return;
+    const href = node.properties?.href;
+    if (node.tagName === "a" && typeof href === "string") {
+      const link = anchorLink(node, href, userMessage, cwd);
+      if (link) links.push(link);
+      return;
+    }
+    if (node.tagName === "code" && node.properties?.dataInlineCode !== undefined) {
+      const written = plainText(node);
+      const candidate = inlineCodeFilePathCandidate(written);
+      const file = candidate ? resolveMarkdownFileLinkTarget(candidate, cwd) : null;
+      if (file) links.push({ label: "", href: written, code: true, destination: file });
+      return;
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(processor.runSync(processor.parse(text)));
+  return links;
 }
