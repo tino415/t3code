@@ -9,7 +9,7 @@ type KeyboardWindow = Pick<Window, "innerHeight" | "visualViewport"> & {
 
 type ViewportSize = { readonly width: number; readonly height: number };
 
-const KEYBOARD_THRESHOLD = 150;
+export const KEYBOARD_THRESHOLD = 150;
 
 function scaledSize(viewport: VisualViewport): ViewportSize {
   return { width: viewport.width * viewport.scale, height: viewport.height * viewport.scale };
