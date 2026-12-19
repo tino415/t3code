@@ -166,6 +166,8 @@ not loaded yet. Type to filter by the link's text or address, then press **Enter
 Link search requires server support; update an older server to enable it.
 
 Both default to working outside terminals and previews, and both are in the command palette.
+With Emacs keys on, `ctrl+j g` and `ctrl+j s` also start them from a text field, for keyboards
+where `ctrl+alt` is taken, such as Android's language switch.
 
 ## Precedence
 
