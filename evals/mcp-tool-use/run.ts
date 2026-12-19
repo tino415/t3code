@@ -51,7 +51,10 @@ import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
-import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestrator/tools.ts";
+import {
+  BACKGROUND_WAIT_NEXT,
+  OrchestratorToolkit,
+} from "../../apps/server/src/mcp/toolkits/orchestrator/tools.ts";
 import { PreviewToolkit } from "../../apps/server/src/mcp/toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
@@ -1141,6 +1144,12 @@ export const t3Default = (
         unlinkedCount: unlinked.length,
         remaining: sample.linked.size,
       };
+    }
+    case "t3_background_wait": {
+      const matched = Array.isArray(input.taskIds) ? input.taskIds : [];
+      return input.waiting === false || matched.length === 0
+        ? { matched, unmatched: [] }
+        : { matched, unmatched: [], next: BACKGROUND_WAIT_NEXT };
     }
     case "watch_pull_request":
       sample.linked.add(pr().url);
