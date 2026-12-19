@@ -48,6 +48,7 @@ import {
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
+import { BACKGROUND_WAIT_NEXT } from "./orchestrator/tools.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
@@ -939,19 +940,30 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
-      const callWait = (taskIds: ReadonlyArray<string>) =>
-        server.callTool({ name: "t3_background_wait", arguments: { taskIds } }).pipe(
-          Effect.provideService(McpInvocationContext.McpInvocationContext, {
-            ...scope,
-            capabilities: new Set<McpInvocationContext.McpCapability>([
-              "orchestration",
-              "background-wait",
-            ]),
-          }),
-          Effect.provideService(McpSchema.McpServerClient, client),
-        );
+      const callWait = (taskIds: ReadonlyArray<string>, waiting?: boolean) =>
+        server
+          .callTool({
+            name: "t3_background_wait",
+            arguments: waiting === undefined ? { taskIds } : { taskIds, waiting },
+          })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, {
+              ...scope,
+              capabilities: new Set<McpInvocationContext.McpCapability>([
+                "orchestration",
+                "background-wait",
+              ]),
+            }),
+            Effect.provideService(McpSchema.McpServerClient, client),
+          );
       const result = yield* callWait(["checks"]);
-      expect(result.structuredContent).toEqual({ matched: ["checks"], unmatched: [] });
+      expect(result.structuredContent).toEqual({
+        matched: ["checks"],
+        unmatched: [],
+        next: BACKGROUND_WAIT_NEXT,
+      });
+      const cleared = yield* callWait(["checks"], false);
+      expect(cleared.structuredContent).toEqual({ matched: ["checks"], unmatched: [] });
       const analytics: { code?: string } = {};
       const missing = yield* callWait(["missing"]).pipe(
         Effect.provideService(ToolFailures.ToolCallFailure, analytics),
