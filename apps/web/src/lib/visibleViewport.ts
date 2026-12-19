@@ -39,10 +39,11 @@ export function syncAppBoxToVisibleViewport(win: Window, root: HTMLElement) {
 }
 
 export function appBoxForKeyboardOverlay(measure: ViewportMeasure): AppBox | undefined {
+  const unzoomedVisibleHeight = measure.visibleHeight * measure.scale;
+  if (measure.pageHeight - unzoomedVisibleHeight <= KEYBOARD_THRESHOLD) return undefined;
   const pinchZoomed = Math.abs(measure.scale - 1) > 0.01;
-  if (pinchZoomed) return undefined;
-  if (measure.pageHeight - measure.visibleHeight <= KEYBOARD_THRESHOLD) return undefined;
-  return { height: measure.visibleHeight, top: measure.visibleTop };
+  // A zoomed page is panned by the user, so the app holds still to be panned across.
+  return { height: unzoomedVisibleHeight, top: pinchZoomed ? 0 : measure.visibleTop };
 }
 
 function sameBox(a: AppBox | undefined, b: AppBox | undefined) {

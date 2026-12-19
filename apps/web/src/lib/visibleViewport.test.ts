@@ -25,6 +25,11 @@ describe("appBoxForKeyboardOverlay", () => {
       box: undefined,
     },
     {
+      name: "a keyboard over a zoomed page",
+      measure: { pageHeight: 1656, visibleHeight: 665, visibleTop: 400, scale: 2 },
+      box: { height: 1330, top: 0 },
+    },
+    {
       name: "a 100px gap",
       measure: { pageHeight: 1656, visibleHeight: 1556, visibleTop: 0, scale: 1 },
       box: undefined,
