@@ -1,3 +1,4 @@
+import type { KeybindingCommand } from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { getClientSettings } from "./hooks/useSettings";
 import { isEditableFocused } from "./lib/editableFocus";
@@ -13,6 +14,11 @@ const EMACS_KEYS: Record<string, { key: string; move: CaretMove }> = {
   e: { key: "End", move: ["forward", "lineboundary"] },
 };
 const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
+const PREFIX_COMMANDS = new Map<string, KeybindingCommand>([
+  ["g", "chat.linkHints"],
+  ["s", "chat.linkSearch"],
+]);
+const PREFIX_COMMAND_EVENT = "t3code:emacs-prefix-command";
 
 export function installEmacsKeys(
   target: Window,
@@ -47,6 +53,12 @@ export function installEmacsKeys(
     const binding = EMACS_KEYS[key];
     if (prefixed) {
       if (event.key === "Escape") return claim(event);
+      const command = PREFIX_COMMANDS.get(key);
+      if (command && !event.ctrlKey) {
+        claim(event);
+        field.dispatchEvent(new PrefixCommandEvent(command, event));
+        return;
+      }
       if (!binding && key !== "j") return;
       if (key === "j" && event.repeat) {
         prefixTarget = event.target;
@@ -95,4 +107,26 @@ export function installEmacsKeys(
 function claim(event: KeyboardEvent) {
   event.preventDefault();
   event.stopImmediatePropagation();
+}
+
+class PrefixCommandEvent extends Event {
+  readonly command: KeybindingCommand;
+  readonly keyEvent: KeyboardEvent;
+
+  constructor(command: KeybindingCommand, keyEvent: KeyboardEvent) {
+    super(PREFIX_COMMAND_EVENT, { bubbles: true, composed: true });
+    this.command = command;
+    this.keyEvent = keyEvent;
+  }
+}
+
+export function subscribePrefixCommand(
+  target: Window,
+  listener: (command: KeybindingCommand, keyEvent: KeyboardEvent) => void,
+) {
+  const handler = (event: Event) => {
+    if (event instanceof PrefixCommandEvent) listener(event.command, event.keyEvent);
+  };
+  target.addEventListener(PREFIX_COMMAND_EVENT, handler);
+  return () => target.removeEventListener(PREFIX_COMMAND_EVENT, handler);
 }

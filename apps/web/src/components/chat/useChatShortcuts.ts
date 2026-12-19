@@ -1,6 +1,7 @@
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { useEffect, useEffectEvent } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { subscribePrefixCommand } from "../../emacsKeys";
 import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
 import { isTerminalCloseConfirmPending } from "../../lib/terminalCloseConfirm";
 import {
@@ -68,6 +69,19 @@ interface ChatShortcutsInput {
 export function useChatShortcuts(input: ChatShortcutsInput) {
   const embedded = input.embedded === true;
   const composerElement = embedded ? (input.composerElement ?? null) : null;
+  const runCommand = (
+    command: KeybindingCommand,
+    event: KeyboardEvent,
+    terminalFocusOwner: TerminalFocusOwner | null,
+  ) => {
+    const run =
+      input.commands[command] ??
+      composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command] ??
+      input.fallback(command);
+    if (!run || run({ event, terminalFocusOwner }) === false) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (areChatLinkHintsShown()) return;
     const { keybindings } = input;
@@ -99,14 +113,14 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     const command = resolveChatShortcutCommand(event, keybindings, input.scriptKeybindings, {
       context: shortcutContext,
     });
-    if (!command) return;
-    const run =
-      input.commands[command] ??
-      composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command] ??
-      input.fallback(command);
-    if (!run || run({ event, terminalFocusOwner }) === false) return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (command) runCommand(command, event, terminalFocusOwner);
+  });
+  const handlePrefixCommand = useEffectEvent((command: KeybindingCommand, event: KeyboardEvent) => {
+    if (areChatLinkHintsShown()) return;
+    if (!input.enabled || isCommandPaletteOpen() || isInSideChatPane(event.target)) return;
+    const context = input.getShortcutContext(event.target);
+    if (context.terminalFocus || context.previewFocus) return;
+    runCommand(command, event, getTerminalFocusOwner());
   });
   const dismissFind = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -179,9 +193,13 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     };
     window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("keydown", onKeyDown);
+    const unsubscribePrefixCommand = subscribePrefixCommand(window, (command, event) =>
+      handlePrefixCommand(command, event),
+    );
     return () => {
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
+      unsubscribePrefixCommand();
     };
   }, [composerElement, embedded]);
 }
