@@ -12,9 +12,13 @@ import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
+import { syncAppBoxToVisibleViewport } from "./lib/visibleViewport";
+import { hasNoSoftwareKeyboard } from "./hooks/useSoftwareKeyboardOpen";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+
+if (!hasNoSoftwareKeyboard) syncAppBoxToVisibleViewport(window, document.documentElement);
 
 const router = startAppServices();
 
