@@ -234,7 +234,7 @@ export function GuestPage() {
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col bg-background text-foreground">
+    <div className="flex h-[var(--app-height,100dvh)] flex-col bg-background text-foreground">
       {access === "checking" ? (
         <Notice title="Connecting..." />
       ) : access === "name" && credential !== null ? (

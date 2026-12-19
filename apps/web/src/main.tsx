@@ -9,6 +9,10 @@ import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { clearChunkReloadGuard, reloadOnceForChunkLoadError } from "./lib/chunkReloadGuard";
+import { syncAppBoxToVisibleViewport } from "./lib/visibleViewport";
+import { hasNoSoftwareKeyboard } from "./hooks/useSoftwareKeyboardOpen";
+
+if (!hasNoSoftwareKeyboard) syncAppBoxToVisibleViewport(window, document.documentElement);
 
 const router = startAppServices();
 
