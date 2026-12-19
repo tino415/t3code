@@ -15,16 +15,26 @@ type Credential = Awaited<
 export class ServerBrowserPasskeys {
   private readonly sets = new WeakMap<BrowserContext, PasskeySet>();
   private readonly files = new Map<string, PasskeySet>();
+  private readonly onSaveFailed: (cause: unknown) => void;
+
+  constructor(onSaveFailed: (cause: unknown) => void) {
+    this.onSaveFailed = onSaveFailed;
+  }
 
   saveTo(context: BrowserContext, file: string) {
-    const set = new PasskeySet(file, this.files.get(file)?.close() ?? Promise.resolve());
+    const set = new PasskeySet(
+      file,
+      this.files.get(file)?.close() ?? Promise.resolve(),
+      this.onSaveFailed,
+    );
     this.files.set(file, set);
     this.track(context, set);
   }
 
   attach(context: BrowserContext, cdp: CDPSession) {
     const set =
-      this.sets.get(context) ?? this.track(context, new PasskeySet(null, Promise.resolve()));
+      this.sets.get(context) ??
+      this.track(context, new PasskeySet(null, Promise.resolve(), this.onSaveFailed));
     return set.attach(cdp);
   }
 
@@ -60,10 +70,16 @@ class PasskeySet {
 
   private readonly file: string | null;
   private readonly previousSave: Promise<void>;
+  private readonly onSaveFailed: (cause: unknown) => void;
 
-  constructor(file: string | null, previousSave: Promise<void>) {
+  constructor(
+    file: string | null,
+    previousSave: Promise<void>,
+    onSaveFailed: (cause: unknown) => void,
+  ) {
     this.file = file;
     this.previousSave = previousSave;
+    this.onSaveFailed = onSaveFailed;
   }
 
   async attach(cdp: CDPSession) {
@@ -153,7 +169,7 @@ class PasskeySet {
     const file = this.file;
     if (file === null) return;
     const credentials = [...this.credentials.values()];
-    this.saving = this.saving.then(() => write(file, credentials)).catch(constVoid);
+    this.saving = this.saving.then(() => write(file, credentials)).catch(this.onSaveFailed);
     this.wait(this.saving);
   }
 
@@ -178,15 +194,17 @@ const write = async (file: string, credentials: ReadonlyArray<Credential>) => {
       mode: 0o600,
     });
     await NodeFSP.rename(temporary, file);
+  } catch (cause) {
+    if (!isMissing(cause)) throw cause;
   } finally {
     await NodeFSP.rm(temporary, { force: true });
   }
 };
 
-/** Refuses a file it cannot read, so the next save does not overwrite its passkeys. */
+/** Refuses a file it cannot read, so the next save does not overwrite its passkeys; skips entries that are not passkeys. */
 const readCredentials = async (file: string): Promise<ReadonlyArray<Credential>> => {
-  const text = await NodeFSP.readFile(file, "utf8").catch((cause: NodeJS.ErrnoException) => {
-    if (cause.code === "ENOENT") return null;
+  const text = await NodeFSP.readFile(file, "utf8").catch((cause: unknown) => {
+    if (isMissing(cause)) return null;
     throw cause;
   });
   if (text === null) return [];
@@ -199,7 +217,22 @@ const readCredentials = async (file: string): Promise<ReadonlyArray<Credential>>
     "credentials" in stored &&
     Array.isArray(stored.credentials)
   ) {
-    return stored.credentials;
+    return stored.credentials.filter(isCredential);
   }
   throw new Error(`${file} is not a version 1 passkey file.`);
 };
+
+const isMissing = (cause: unknown) =>
+  cause instanceof Error && "code" in cause && cause.code === "ENOENT";
+
+const isCredential = (entry: unknown): entry is Credential =>
+  typeof entry === "object" &&
+  entry !== null &&
+  "credentialId" in entry &&
+  typeof entry.credentialId === "string" &&
+  "isResidentCredential" in entry &&
+  typeof entry.isResidentCredential === "boolean" &&
+  "privateKey" in entry &&
+  typeof entry.privateKey === "string" &&
+  "signCount" in entry &&
+  typeof entry.signCount === "number";

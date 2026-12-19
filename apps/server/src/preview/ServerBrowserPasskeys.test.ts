@@ -10,6 +10,10 @@ import { ServerBrowserPasskeys } from "./ServerBrowserPasskeys.ts";
 
 const SITE = "https://passkeys.test/";
 
+const failOnSave = (cause: unknown) => {
+  throw cause;
+};
+
 const REGISTER = `navigator.credentials
   .create({
     publicKey: {
@@ -79,7 +83,7 @@ describe("ServerBrowserPasskeys", () => {
   };
 
   it("signs in from a second tab with a passkey registered in the first, the counter rising on each sign-in", async () => {
-    const passkeys = new ServerBrowserPasskeys();
+    const passkeys = new ServerBrowserPasskeys(failOnSave);
     const context = await newContext();
     try {
       const first = await openTab(passkeys, context);
@@ -97,11 +101,11 @@ describe("ServerBrowserPasskeys", () => {
     }
   });
 
-  it("signs in with the same passkey in a context reopened on the same file", async () => {
+  it("signs in with the same passkey in a context reopened on the same file, past entries that are not passkeys", async () => {
     const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-passkeys-"));
     const file = NodePath.join(directory, "t3-passkeys.json");
     try {
-      const passkeys = new ServerBrowserPasskeys();
+      const passkeys = new ServerBrowserPasskeys(failOnSave);
       const registering = await newContext();
       passkeys.saveTo(registering, file);
       const first = await openTab(passkeys, registering);
@@ -113,6 +117,12 @@ describe("ServerBrowserPasskeys", () => {
       await registering.close();
       await passkeys.close(registering);
       expect((await NodeFSP.stat(file)).mode & 0o777).toBe(0o600);
+      const stored = JSON.parse(await NodeFSP.readFile(file, "utf8"));
+      const unusable = [null, "passkey", { credentialId: 1 }];
+      await NodeFSP.writeFile(
+        file,
+        JSON.stringify({ ...stored, credentials: [...unusable, ...stored.credentials] }),
+      );
 
       const reopened = await newContext();
       try {
@@ -134,7 +144,7 @@ describe("ServerBrowserPasskeys", () => {
     const context = await newContext();
     try {
       await NodeFSP.writeFile(file, newer);
-      const passkeys = new ServerBrowserPasskeys();
+      const passkeys = new ServerBrowserPasskeys(failOnSave);
       passkeys.saveTo(context, file);
       const page = await context.newPage();
       await expect(passkeys.attach(context, await context.newCDPSession(page))).rejects.toThrow(
@@ -145,6 +155,39 @@ describe("ServerBrowserPasskeys", () => {
       expect(await NodeFSP.readFile(file, "utf8")).toBe(newer);
     } finally {
       await context.close();
+      await NodeFSP.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a passkey file it cannot write, but not one whose profile folder was cleared", async () => {
+    const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-passkeys-"));
+    const failures: Array<unknown> = [];
+    const passkeys = new ServerBrowserPasskeys((cause) => failures.push(cause));
+    const register = async (file: string, beforeSave: () => Promise<unknown>) => {
+      const context = await newContext();
+      try {
+        passkeys.saveTo(context, file);
+        const { page, cdp } = await openTab(passkeys, context);
+        await beforeSave();
+        await synced(passkeys, context, cdp, () => page.evaluate(REGISTER));
+      } finally {
+        await context.close();
+      }
+    };
+    try {
+      const cleared = NodePath.join(directory, "cleared");
+      await NodeFSP.mkdir(cleared);
+      await register(NodePath.join(cleared, "t3-passkeys.json"), () =>
+        NodeFSP.rm(cleared, { recursive: true }),
+      );
+      expect(failures).toEqual([]);
+
+      const occupied = NodePath.join(directory, "t3-passkeys.json");
+      await register(occupied, () =>
+        NodeFSP.mkdir(NodePath.join(occupied, "child"), { recursive: true }),
+      );
+      expect(failures).toEqual([expect.objectContaining({ code: "EISDIR" })]);
+    } finally {
       await NodeFSP.rm(directory, { recursive: true, force: true });
     }
   });

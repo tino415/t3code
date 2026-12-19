@@ -28,6 +28,7 @@ interface Options {
   readonly diagnose?: (executable: string, cause: unknown) => Promise<unknown>;
   readonly env?: NodeJS.ProcessEnv;
   readonly onContextClose?: (context: BrowserContext) => void;
+  readonly onPasskeySaveFailed?: (cause: unknown) => void;
 }
 
 const UA_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = {
@@ -76,7 +77,7 @@ export const presentAsChrome = async (
 };
 
 export class ServerBrowserContexts {
-  readonly passkeys = new ServerBrowserPasskeys();
+  readonly passkeys: ServerBrowserPasskeys;
   private readonly options: Options;
   private readonly contexts = new Map<string, Promise<BrowserContext>>();
   private readonly clearing = new Map<string, Promise<void>>();
@@ -85,6 +86,7 @@ export class ServerBrowserContexts {
 
   constructor(options: Options) {
     this.options = options;
+    this.passkeys = new ServerBrowserPasskeys(options.onPasskeySaveFailed ?? constVoid);
   }
 
   private async launchOptions() {
