@@ -8,7 +8,9 @@ const browserWindow = typeof window === "undefined" ? undefined : window;
 // A fine primary pointer comes with a hardware keyboard, and a window resize there is no keyboard.
 const hasHardwareKeyboard = browserWindow?.matchMedia("(pointer: fine)").matches === true;
 
-const store = createSoftwareKeyboardStore(browserWindow, isElectron || hasHardwareKeyboard);
+export const hasNoSoftwareKeyboard = isElectron || hasHardwareKeyboard;
+
+const store = createSoftwareKeyboardStore(browserWindow, hasNoSoftwareKeyboard);
 
 function getServerSnapshot() {
   return false;
