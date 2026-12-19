@@ -138,7 +138,7 @@ const WorkflowStopTool = Tool.make("t3_workflow_stop", {
   .annotate(Tool.Destructive, true);
 
 export const BACKGROUND_WAIT_NEXT =
-  "The tasks still run. End your turn now; the completion notification wakes you. Do not read their output before it.";
+  "The tasks still run. When you have nothing else to do, end your turn; the completion notification wakes you. Do not read their output before it.";
 
 const BackgroundWaitTool = Tool.make("t3_background_wait", {
   description:
