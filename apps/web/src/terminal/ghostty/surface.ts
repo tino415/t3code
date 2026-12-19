@@ -381,6 +381,21 @@ function isTerminalCompositionCommitInput(event: Pick<InputEvent, "inputType">):
   );
 }
 
+export function compositionDelta(sent: string, current: string): string {
+  const sentPoints = [...sent];
+  const currentPoints = [...current];
+  let shared = 0;
+  while (
+    shared < sentPoints.length &&
+    shared < currentPoints.length &&
+    sentPoints[shared] === currentPoints[shared]
+  ) {
+    shared += 1;
+  }
+  const erase = "\x7f".repeat(sentPoints.length - shared);
+  return erase + currentPoints.slice(shared).join("");
+}
+
 export function isTerminalCompositionKey(
   event: Pick<KeyboardEvent, "isComposing" | "key" | "keyCode">,
   composing: boolean,
@@ -566,6 +581,9 @@ export class GhosttyTerminalSurface {
   private cursorTimer: number | null = null;
   private compositionInputToSuppress: string | null = null;
   private compositionSuppressionTimer: number | null = null;
+  // Android keyboards compose every Latin word, so waiting for compositionend shows it only after a space.
+  private readonly sendsCompositionAsTyped = /Android/i.test(navigator.userAgent);
+  private compositionSent = "";
   private cursorOn = true;
   private renderedCursorY: number | null = null;
   private forceFullRender = true;
@@ -1355,12 +1373,17 @@ export class GhosttyTerminalSurface {
     this.clearPrimedCopy();
     this.clearCompositionInputSuppression();
     this.composing = true;
+    this.compositionSent = "";
   };
 
   private readonly onCompositionEnd = (event: CompositionEvent) => {
     this.composing = false;
     const data = this.input.value || event.data;
-    if (data.length > 0) this.options.onData(data);
+    const unsent = this.sendsCompositionAsTyped
+      ? compositionDelta(this.compositionSent, data)
+      : data;
+    this.compositionSent = "";
+    if (unsent.length > 0) this.options.onData(unsent);
     this.input.value = "";
     this.compositionInputToSuppress = data;
     this.compositionSuppressionTimer = window.setTimeout(() => {
@@ -1371,7 +1394,10 @@ export class GhosttyTerminalSurface {
 
   private readonly onInput = (event: Event) => {
     const inputEvent = event as InputEvent;
-    if (this.composing || inputEvent.isComposing) return;
+    if (this.composing || inputEvent.isComposing) {
+      if (this.sendsCompositionAsTyped) this.sendComposingText();
+      return;
+    }
     const data = this.input.value || inputEvent.data || "";
     if (data === this.compositionInputToSuppress && isTerminalCompositionCommitInput(inputEvent)) {
       this.clearCompositionInputSuppression();
@@ -1382,6 +1408,12 @@ export class GhosttyTerminalSurface {
     if (data.length > 0) this.options.onData(data);
     this.input.value = "";
   };
+
+  private sendComposingText(): void {
+    const delta = compositionDelta(this.compositionSent, this.input.value);
+    this.compositionSent = this.input.value;
+    if (delta.length > 0) this.options.onData(delta);
+  }
 
   private clearCompositionInputSuppression(): void {
     if (this.compositionSuppressionTimer !== null) {
