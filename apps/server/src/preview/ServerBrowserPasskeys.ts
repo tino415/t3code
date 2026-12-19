@@ -5,9 +5,11 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeUtil from "node:util";
 import type { BrowserContext, CDPSession } from "playwright-core";
 
-// playwright-core's package exports hide `types/protocol`, so the CDP type comes from `send`.
-type CdpResult = Awaited<ReturnType<CDPSession["send"]>>;
-type Credential = Extract<CdpResult, { credentials: unknown }>["credentials"][number];
+// playwright-core's package exports hide `types/protocol`, so the CDP type is read off `send`.
+declare const anyCdpSession: CDPSession;
+type Credential = Awaited<
+  ReturnType<typeof anyCdpSession.send<"WebAuthn.getCredentials">>
+>["credentials"][number];
 
 /** Chromium gives each page its own authenticator, so one context's pages share passkeys through here. */
 export class ServerBrowserPasskeys {
