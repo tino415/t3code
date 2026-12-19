@@ -519,6 +519,8 @@ const make = Effect.gen(function* () {
         if (tab.page.context() === context) dropTab(tab, true);
       }
     },
+    onPasskeySaveFailed: (cause) =>
+      runFork(Effect.logWarning("server preview could not save passkeys", { cause })),
   });
 
   const dialogStatus = (tab: ServerTab) =>
