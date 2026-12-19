@@ -1752,6 +1752,8 @@ body {
   overscroll-behavior-y: none;
   padding-top: max(env(safe-area-inset-top), 0px);
   padding-right: var(--desktop-window-right-resize-inset);
+  /* Unset --app-top leaves this invalid at computed time, so translate stays none. */
+  translate: 0 var(--app-top);
 }
 
 .electron-windows {
