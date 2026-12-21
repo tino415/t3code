@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { DEFAULT_READ_ALOUD_SETTINGS, type ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import {
   derivePendingThreadRequests,
   makeThreadRequestsResolvedAnnouncer,
@@ -28,6 +29,7 @@ import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { threadContextReference } from "../../lib/composerContextRecords";
 import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { questionAttachmentDraftId } from "../../questionAttachments";
+import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { pendingDraftWork } from "./pendingDraftWork";
@@ -524,6 +526,31 @@ it("grows the question past its cap with the expand button and back, without fol
   expect(header.dataset.pendingUserInputToggle).toBe("expanded");
 });
 
+it("reads the question and its options aloud from the header, without folding it", async () => {
+  await using _voice = await withReadAloudProvider("system");
+  await using screen = await renderExpandablePanel();
+  using speak = vi.spyOn(window.speechSynthesis, "speak").mockImplementation(() => {});
+  const { header } = questionPanelParts(screen);
+
+  await userEvent.click(screen.getByLabelText("Read aloud"));
+  await vi.waitFor(() => expect(speak).toHaveBeenCalled());
+  const [firstSentence] = speak.mock.calls[0]!;
+  firstSentence.dispatchEvent(new SpeechSynthesisEvent("end", { utterance: firstSentence }));
+  expect(speak.mock.calls.map(([utterance]) => utterance.text).join("")).toBe(
+    [
+      "Which layout should the settings page use?",
+      ...Array.from({ length: 30 }, (_, index) => [
+        `Layout ${index + 1}.`,
+        "A layout the settings page could use.",
+      ]).flat(),
+    ].join("\n"),
+  );
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+
+  await userEvent.click(screen.getByLabelText("Stop reading"));
+  expect(header.dataset.pendingUserInputToggle).toBe("expanded");
+});
+
 it("expands on a touch swipe up and shrinks on a swipe down, without the trailing click folding it", async () => {
   await using screen = await renderExpandablePanel();
   const { header, panelHeight, swipe } = questionPanelParts(screen);
@@ -539,3 +566,9 @@ it("expands on a touch swipe up and shrinks on a swipe down, without the trailin
   await act(() => swipe(300, 400));
   expect(header.dataset.pendingUserInputToggle).toBe("collapsed");
 });
+
+async function withReadAloudProvider(provider: ReadAloudSettings["provider"]) {
+  const previous = getClientSettings().readAloud;
+  await updateClientSettings({ readAloud: { ...DEFAULT_READ_ALOUD_SETTINGS, provider } });
+  return { [Symbol.asyncDispose]: () => updateClientSettings({ readAloud: previous }) };
+}

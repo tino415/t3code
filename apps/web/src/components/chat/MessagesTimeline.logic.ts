@@ -2925,7 +2925,8 @@ export function deriveMessagesTimelineRows(
 
     const assistantResponseStillInProgress =
       timelineEntry.message.role === "assistant" &&
-      runIdIsActiveResponse(timelineEntry.message.runId);
+      runIdIsActiveResponse(timelineEntry.message.runId) &&
+      !waitsOnUser;
 
     const showAssistantMeta =
       timelineEntry.message.role === "assistant" &&
