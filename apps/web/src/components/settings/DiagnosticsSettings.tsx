@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "../../hooks/useOpenInEditorEnabled";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { ProcessSignalActions } from "./ProcessSignalActions";
@@ -767,6 +768,7 @@ function DiagnosticsSettingsBody() {
     reportFailure: false,
   });
   const openInEditor = useOpenInPreferredEditor(environmentId, availableEditors ?? []);
+  const openInEditorEnabled = useOpenInEditorEnabled();
   const [resourceWindowMs, setResourceWindowMs] = useState(15 * 60_000);
   const selectedResourceWindow =
     RESOURCE_HISTORY_WINDOWS.find((option) => option.windowMs === resourceWindowMs) ??
@@ -1102,28 +1104,30 @@ function DiagnosticsSettingsBody() {
         headerAction={
           <div className="flex items-center gap-1.5">
             <DiagnosticsLastChecked checkedAt={data?.readAt ?? null} />
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost-muted"
-                  disabled={
-                    !canOpenHostEditor ||
-                    !observability?.logsDirectoryPath ||
-                    isOpeningLogsDirectory
-                  }
-                  onClick={openLogsDirectory}
-                  aria-label={gt`Open logs folder`}
-                >
-                  <FolderOpenIcon />
-                </Button>
-              }
-              label={
-                <>
-                  <T>Open logs folder</T>
-                </>
-              }
-            />
+            {openInEditorEnabled ? (
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    disabled={
+                      !canOpenHostEditor ||
+                      !observability?.logsDirectoryPath ||
+                      isOpeningLogsDirectory
+                    }
+                    onClick={openLogsDirectory}
+                    aria-label={gt`Open logs folder`}
+                  >
+                    <FolderOpenIcon />
+                  </Button>
+                }
+                label={
+                  <>
+                    <T>Open logs folder</T>
+                  </>
+                }
+              />
+            ) : null}
             <DiagnosticsRefreshButton
               isPending={isPending}
               label={gt`Refresh trace diagnostics`}

@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
   previews: new Map<string | null, ResultAtom<ReviewDiffPreviewResult>>(),
   patch: null as unknown as ResultAtom<ReviewDiffPreviewSource>,
   diffFilesCollapsed: false,
+  openInEditorEnabled: true,
   project: { workspaceRoot: "/project", repositoryIdentity: null } as {
     workspaceRoot: string;
     repositoryIdentity: { rootPath: string } | null;
@@ -91,7 +92,11 @@ vi.mock("~/state/filesystem", () => ({
 }));
 vi.mock("~/hooks/useSettings", () => ({
   useClientSettings: (select: (settings: ClientSettings) => unknown) =>
-    select({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: state.diffFilesCollapsed }),
+    select({
+      ...DEFAULT_CLIENT_SETTINGS,
+      diffFilesCollapsed: state.diffFilesCollapsed,
+      openInEditorEnabled: state.openInEditorEnabled,
+    }),
   updateClientSettings: async () => {},
 }));
 vi.mock("~/hooks/useTheme", () => ({
@@ -219,6 +224,7 @@ function setup(failedBaseRef: string | null) {
   };
   reset();
   state.diffFilesCollapsed = false;
+  state.openInEditorEnabled = true;
   state.project = { workspaceRoot: "/project", repositoryIdentity: null };
   state.statusByCwd.clear();
   state.taskFolder = null;
@@ -294,50 +300,57 @@ function setup(failedBaseRef: string | null) {
 
 // The file panel reads below the thread's folder; anything else goes to the editor.
 it.each([
-  { repository: `${cwd}/api`, surface: "file:api/notes.txt" },
-  { repository: "/elsewhere/api", surface: null },
-])("opens a selected repository's changed file at $repository", async ({ repository, surface }) => {
-  using context = setup(null);
-  const path = "notes.txt";
-  const metadata = preview();
-  const source = {
-    ...metadata.sources[0]!,
-    kind: "working-tree" as const,
-    files: [{ path, previousPath: null, additions: 1, deletions: 0 }],
-  };
-  state.previews.set(null, Atom.make(AsyncResult.success({ ...metadata, sources: [source] })));
-  const threadFolderStatus = AsyncResult.getOrThrow(context.registry.get(state.status));
-  state.status = Atom.make(AsyncResult.success({ ...threadFolderStatus, isRepo: false }));
-  state.project = { ...state.project, trackedFolders: [{}] };
-  state.taskFolder = Atom.make(
-    AsyncResult.success({
-      taskFolder: {
-        root: cwd,
-        repositories: [{ repositoryPath: repository, name: "api", worktreePath: repository }],
-      },
-    }),
-  );
-  useDiffPanelStore.getState().selectGitScope(context.threadRef, "unstaged");
-  await using screen = await render(
-    <RegistryContext.Provider value={context.registry}>
-      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
-        <DiffPanel
-          threadRef={context.threadRef}
-          composerDraftTarget={context.threadRef}
-          workspaceMutationId={null}
-          visible
-        />
-      </div>
-    </RegistryContext.Provider>,
-  );
-  await userEvent.click(screen.getByText(path, { exact: true }));
-  const { activeSurfaceId } = selectThreadRightPanelState(
-    useRightPanelStore.getState().byThreadKey,
-    context.threadRef,
-  );
-  expect(activeSurfaceId?.startsWith("file:") ? activeSurfaceId : null).toBe(surface);
-  expect(state.editorOpens).toEqual(surface === null ? [`${repository}/${path}`] : []);
-});
+  { repository: `${cwd}/api`, surface: "file:api/notes.txt", openInEditorEnabled: true },
+  { repository: "/elsewhere/api", surface: null, openInEditorEnabled: true },
+  { repository: "/elsewhere/api", surface: null, openInEditorEnabled: false },
+])(
+  "opens a selected repository's changed file at $repository, open in editor $openInEditorEnabled",
+  async ({ repository, surface, openInEditorEnabled }) => {
+    using context = setup(null);
+    state.openInEditorEnabled = openInEditorEnabled;
+    const path = "notes.txt";
+    const metadata = preview();
+    const source = {
+      ...metadata.sources[0]!,
+      kind: "working-tree" as const,
+      files: [{ path, previousPath: null, additions: 1, deletions: 0 }],
+    };
+    state.previews.set(null, Atom.make(AsyncResult.success({ ...metadata, sources: [source] })));
+    const threadFolderStatus = AsyncResult.getOrThrow(context.registry.get(state.status));
+    state.status = Atom.make(AsyncResult.success({ ...threadFolderStatus, isRepo: false }));
+    state.project = { ...state.project, trackedFolders: [{}] };
+    state.taskFolder = Atom.make(
+      AsyncResult.success({
+        taskFolder: {
+          root: cwd,
+          repositories: [{ repositoryPath: repository, name: "api", worktreePath: repository }],
+        },
+      }),
+    );
+    useDiffPanelStore.getState().selectGitScope(context.threadRef, "unstaged");
+    await using screen = await render(
+      <RegistryContext.Provider value={context.registry}>
+        <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+          <DiffPanel
+            threadRef={context.threadRef}
+            composerDraftTarget={context.threadRef}
+            workspaceMutationId={null}
+            visible
+          />
+        </div>
+      </RegistryContext.Provider>,
+    );
+    await userEvent.click(screen.getByText(path, { exact: true }));
+    const { activeSurfaceId } = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      context.threadRef,
+    );
+    expect(activeSurfaceId?.startsWith("file:") ? activeSurfaceId : null).toBe(surface);
+    expect(state.editorOpens).toEqual(
+      surface === null && openInEditorEnabled ? [`${repository}/${path}`] : [],
+    );
+  },
+);
 
 // A repository the picker selects in a plain task folder has a status of its own.
 it.each([{ checkout: "the thread folder", repository: null }])(

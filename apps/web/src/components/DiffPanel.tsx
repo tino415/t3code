@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "../hooks/useOpenInEditorEnabled";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -358,6 +359,7 @@ export default function DiffPanel({
     activeThread?.environmentId ?? null,
     availableEditors ?? [],
   );
+  const openInEditorEnabled = useOpenInEditorEnabled();
   const getDiffFileContents = useAtomCommand(reviewEnvironment.diffFileContents);
   const atomRegistry = useContext(RegistryContext);
   const gitStatusScopeKey =
@@ -1221,6 +1223,7 @@ export default function DiffPanel({
       activeCwd: repositoryFile?.threadPath === null ? repositoryFile.cwd : activeCwd,
       repositoryRoot: repositoryFile ? undefined : diffPathRepositoryRoot,
       openInEditor: (targetPath, options) => {
+        if (!openInEditorEnabled) return;
         void (async () => {
           const result = await openInPreferredEditor(targetPath, options);
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

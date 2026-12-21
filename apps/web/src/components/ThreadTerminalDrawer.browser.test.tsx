@@ -25,6 +25,7 @@ import { act, fakeTimers, render } from "../../test/render";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 
 const fixture = vi.hoisted(() => ({
+  openInEditorEnabled: true,
   statusByThreadId: new Map<string, "starting" | "running" | "exited">(),
   supportsConditionalWrites: true,
   pendingSurfaces: [] as Array<() => void>,
@@ -334,7 +335,7 @@ vi.mock("../hooks/useSettings", async () => {
   const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts/settings");
   return {
     useClientSettings: <T,>(select: (settings: typeof DEFAULT_CLIENT_SETTINGS) => T) =>
-      select(DEFAULT_CLIENT_SETTINGS),
+      select({ ...DEFAULT_CLIENT_SETTINGS, openInEditorEnabled: fixture.openInEditorEnabled }),
     ensureClientSettingsHydrated: async () => {},
     getClientSettings: () => DEFAULT_CLIENT_SETTINGS,
   };
@@ -405,6 +406,7 @@ function setup(originalStatus: "starting" | "running" | "exited" = "exited") {
   fixture.runWrite = () => Promise.resolve({ _tag: "Success" });
   fixture.supportsConditionalWrites = true;
   fixture.metadata.clear();
+  fixture.openInEditorEnabled = true;
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState());
   return { original, other };
@@ -616,6 +618,17 @@ it("only activates terminal paths confirmed to exist on their environment", asyn
   expect(await validate("~/notes.ts:5:2")).toBe(true);
   await hover("~/notes.ts:5:2");
   expect(canActivate("~/notes.ts:5:2")).toBe(true);
+
+  fixture.openInEditorEnabled = false;
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      <Drawer threadRef={threadRef} cwd="/home/alice/project" onCloseTerminal={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  expect(canActivate("https://example.com")).toBe(true);
+  expect(await validate("~/notes.ts:5:2")).toBe(false);
+  await hover("~/notes.ts:5:2");
+  expect(canActivate("~/notes.ts:5:2")).toBe(false);
 });
 
 it("stops a split paste on its original process once that process is replaced", async () => {

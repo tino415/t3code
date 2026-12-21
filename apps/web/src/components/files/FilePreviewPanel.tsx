@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "~/hooks/useOpenInEditorEnabled";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -1580,6 +1581,7 @@ function FilePreviewPanelContent({
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
   const remoteOpenState = useRemoteOpenState(environmentId);
+  const openInEditorEnabled = useOpenInEditorEnabled();
   const canRevealInFileManager = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.shellRevealInFileManager === true,
@@ -1969,7 +1971,8 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
-          {absolutePath &&
+          {openInEditorEnabled &&
+          absolutePath &&
           (environmentId === primaryEnvironmentId ||
             environmentId === hostEnvironmentId ||
             remoteOpenState.mode !== "local-exec") ? (

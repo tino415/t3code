@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "../hooks/useOpenInEditorEnabled";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
 import { mSource, msg, T, useGT, useMessages, Var, select } from "gt-react";
@@ -1039,6 +1040,7 @@ function CheckoutGitActionsControl({
     activeEnvironmentId,
     availableEditors ?? [],
   );
+  const openInEditorEnabled = useOpenInEditorEnabled();
   const threadToastData = activeThreadRef ? { threadRef: activeThreadRef } : undefined;
   const canCreateFeatureBranch = canWriteSourceControl && (branchFollower?.canFollow() ?? true);
   const [isCommitDialogOpen, setIsCommitDialogOpen] = useState(false);
@@ -2021,7 +2023,9 @@ function CheckoutGitActionsControl({
                                   className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left enabled:cursor-pointer"
                                   disabled={
                                     !isEditingFiles &&
-                                    (!canOperateThread || workingTreeRoot === null)
+                                    (!canOperateThread ||
+                                      workingTreeRoot === null ||
+                                      !openInEditorEnabled)
                                   }
                                   aria-label={
                                     isEditingFiles

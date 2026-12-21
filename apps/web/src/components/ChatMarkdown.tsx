@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "../hooks/useOpenInEditorEnabled";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -923,13 +924,16 @@ function useChatMarkdownState(
   const {
     pullRequestsEnabled,
     issuesEnabled,
-    availableEditors,
-    revealInFileManager,
+    availableEditors: serverAvailableEditors,
+    revealInFileManager: serverRevealInFileManager,
     isMacOS,
     serverBrowser,
     windowsDrivePaths,
     homeDirectory,
   } = useAtomValue(markdownServerConfigFieldsAtom(environmentId));
+  const openInEditorEnabled = useOpenInEditorEnabled();
+  const availableEditors = openInEditorEnabled ? serverAvailableEditors : NO_MARKDOWN_EDITORS;
+  const revealInFileManager = openInEditorEnabled ? serverRevealInFileManager : undefined;
   const canPreviewFiles =
     threadRef !== undefined &&
     canOperatePreview &&
@@ -1299,7 +1303,7 @@ function useChatMarkdownState(
                   environmentId,
                   input: { cwd: (await resolveHostPath()).absolutePath, editor: "file-manager" },
                 })
-            : canUseShellActions
+            : canUseShellActions && openInEditorEnabled
               ? async () =>
                   openInPreferredEditor(
                     markdownFileEditorTarget(fileLinkMeta, await resolveHostPath()),

@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   remoteOpen: { state: { mode: "local-exec" }, isResolved: true } as RemoteOpenResolution,
   openInEditor: vi.fn(async () => ({ _tag: "Success" })),
   openRemoteEditorUrl: vi.fn(async (_url: string) => true),
+  openInEditorEnabled: true,
 }));
 
 vi.mock("@effect/atom-react", () => ({
@@ -27,6 +28,9 @@ vi.mock("gt-react", async (importOriginal) => {
 vi.mock(import("./state/session"), async (original) => ({
   ...(await original()),
   useEnvironmentScope: () => true,
+}));
+vi.mock("./hooks/useOpenInEditorEnabled", () => ({
+  useOpenInEditorEnabled: () => state.openInEditorEnabled,
 }));
 vi.mock("./editorMenuIcons", () => ({ useEditorMenuIcons: () => new Map() }));
 vi.mock("./state/use-atom-command", () => ({ useAtomCommand: () => state.openInEditor }));
@@ -44,21 +48,31 @@ const BASE_TARGET = {
 };
 
 describe("useFileContextMenu", () => {
-  it.each<[string, RemoteOpenResolution]>([
-    ["remote-unavailable", { state: { mode: "remote-unavailable" }, isResolved: true }],
-    ["unresolved", { state: { mode: "local-exec" }, isResolved: false }],
-  ])("offers no open actions when remote open is %s", async (_mode, resolution) => {
-    state.remoteOpen = resolution;
-    state.openInEditor.mockClear();
-    const menu = useFileContextMenu(BASE_TARGET.environmentId);
+  it.each<[string, RemoteOpenResolution, boolean]>([
+    ["remote-unavailable", { state: { mode: "remote-unavailable" }, isResolved: true }, true],
+    ["unresolved", { state: { mode: "local-exec" }, isResolved: false }, true],
+    [
+      "local-exec with Open in entries off",
+      { state: { mode: "local-exec" }, isResolved: true },
+      false,
+    ],
+  ])(
+    "offers no open actions when remote open is %s",
+    async (_mode, resolution, openInEditorEnabled) => {
+      state.remoteOpen = resolution;
+      state.openInEditorEnabled = openInEditorEnabled;
+      state.openInEditor.mockClear();
+      const menu = useFileContextMenu(BASE_TARGET.environmentId);
 
-    expect(menu.buildItems(BASE_TARGET)).toEqual([]);
-    await menu.activate("open", BASE_TARGET);
-    await menu.activate("editor:vscode", BASE_TARGET);
-    expect(state.openInEditor).not.toHaveBeenCalled();
-  });
+      expect(menu.buildItems(BASE_TARGET)).toEqual([]);
+      await menu.activate("open", BASE_TARGET);
+      await menu.activate("editor:vscode", BASE_TARGET);
+      expect(state.openInEditor).not.toHaveBeenCalled();
+    },
+  );
 
   it("opens files over SSH remote links instead of on the server host", async () => {
+    state.openInEditorEnabled = true;
     state.remoteOpen = {
       state: { mode: "remote-links", host: { kind: "ssh-alias", host: "box", username: "me" } },
       isResolved: true,
@@ -86,6 +100,7 @@ describe("useFileContextMenu", () => {
 
   it("opens files on the server host when remote open is local-exec", async () => {
     state.remoteOpen = { state: { mode: "local-exec" }, isResolved: true };
+    state.openInEditorEnabled = true;
     state.openInEditor.mockClear();
     const menu = useFileContextMenu(BASE_TARGET.environmentId);
 

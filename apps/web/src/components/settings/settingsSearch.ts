@@ -453,6 +453,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("latex tex katex equations formulas markdown")],
   },
   {
+    id: "open-in-editor",
+    title: msg("Open in editor"),
+    to: "/settings/appearance",
+    searchTerms: [msg("external editor ide vs code cursor zed file manager reveal picker")],
+  },
+  {
     id: "panel-animations",
     title: msg("Panel animations"),
     to: "/settings/appearance",

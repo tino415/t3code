@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "../hooks/useOpenInEditorEnabled";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
@@ -590,8 +591,10 @@ function TerminalSessionViewport({
   const availableEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
   const readHostname = useEffectEvent(() => hostname);
   const readHomeDirectory = useEffectEvent(() => homeDirectory);
+  const openInEditorEnabled = useOpenInEditorEnabled();
+  const isOpenInEditorEnabled = useEffectEvent(() => openInEditorEnabled);
   const linkMetadataQueries = (hoveredLink ?? []).map((text) =>
-    canOpenHostEditor && canReadFilesystem
+    openInEditorEnabled && canOpenHostEditor && canReadFilesystem
       ? getFileMetadataQueryAtom(
           environmentId,
           resolveTerminalLinkTarget(text, cwd, hostname, homeDirectory),
@@ -602,6 +605,7 @@ function TerminalSessionViewport({
   );
   const canActivateTerminalLink = useEffectEvent((text: string) => {
     if (isTerminalUrl(text)) return true;
+    if (!openInEditorEnabled) return false;
     if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
     const exists = (query: (typeof linkMetadataQueries)[number] | undefined) => {
       const metadata = query ? AsyncResult.getOrElse(appAtomRegistry.get(query), () => null) : null;
@@ -623,6 +627,7 @@ function TerminalSessionViewport({
   const validateTerminalLink = useEffectEvent(async (text: string) => {
     if (isTerminalUrl(text)) return true;
     if (
+      !openInEditorEnabled ||
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
       !readEnvironmentScope(environmentId, AuthFilesystemReadScope)
     )
@@ -1282,6 +1287,7 @@ function TerminalSessionViewport({
           );
           return;
         }
+        if (!isOpenInEditorEnabled()) return;
         const target = resolveTerminalLinkTarget(text, cwd, readHostname(), readHomeDirectory());
         void (async () => {
           const result = await openTerminalPath(target);

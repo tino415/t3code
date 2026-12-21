@@ -172,6 +172,13 @@ describe("resolveIdleCompaction", () => {
   });
 });
 
+describe("ClientSettings open in editor", () => {
+  it("shows Open in entries by default and keeps a saved off", () => {
+    expect(decodeClientSettings({}).openInEditorEnabled).toBe(true);
+    expect(decodeClientSettings({ openInEditorEnabled: false }).openInEditorEnabled).toBe(false);
+  });
+});
+
 describe("ClientSettings quit confirmation", () => {
   it.each([
     [true, "hold"],

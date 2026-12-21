@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "../../hooks/useOpenInEditorEnabled";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useEnvironmentScope } from "../../state/session";
@@ -1545,6 +1546,7 @@ export function KeybindingsSettingsPanel() {
     primaryEnvironment?.environmentId ?? null,
     availableEditors,
   );
+  const openInEditorEnabled = useOpenInEditorEnabled();
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
@@ -1718,25 +1720,27 @@ export function KeybindingsSettingsPanel() {
             <PlusIcon aria-hidden className="size-4" />
             <T>Add keybinding</T>
           </Button>
-          <SharedTooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                disabled={!keybindingsConfigPath || !canOpenKeybindingsFile}
-                onClick={openKeybindingsFile}
-                aria-label={gt`Open keybindings.json`}
-              >
-                <FileJsonIcon aria-hidden className="size-4" />
-              </Button>
-            }
-            label={
-              <>
-                <T>Open keybindings.json</T>
-              </>
-            }
-          />
+          {openInEditorEnabled ? (
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={!keybindingsConfigPath || !canOpenKeybindingsFile}
+                  onClick={openKeybindingsFile}
+                  aria-label={gt`Open keybindings.json`}
+                >
+                  <FileJsonIcon aria-hidden className="size-4" />
+                </Button>
+              }
+              label={
+                <>
+                  <T>Open keybindings.json</T>
+                </>
+              }
+            />
+          ) : null}
         </div>
       </SettingsSection>
 

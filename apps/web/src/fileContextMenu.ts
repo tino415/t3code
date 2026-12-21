@@ -1,3 +1,4 @@
+import { useOpenInEditorEnabled } from "./hooks/useOpenInEditorEnabled";
 import {
   AuthOrchestrationOperateScope,
   buildRemoteOpenUrl,
@@ -124,13 +125,17 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const remoteHost = remoteOpen.state.mode === "remote-links" ? remoteOpen.state.host : null;
 
   const localEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
-  const availableEditors = isLocalExec
-    ? (localEditors ?? [])
-    : mode === "remote-links"
-      ? remoteCapableEditors
-      : [];
+  const openInEditorEnabled = useOpenInEditorEnabled();
+  const availableEditors = !openInEditorEnabled
+    ? []
+    : isLocalExec
+      ? (localEditors ?? [])
+      : mode === "remote-links"
+        ? remoteCapableEditors
+        : [];
   // WSL can reveal in Windows Explorer despite reporting Linux; use server wording.
   const revealLabel = useAtomValue(configAtom, (config) =>
+    openInEditorEnabled &&
     isLocalExec &&
     config?.shellRevealInFileManager === true &&
     config.availableEditors.includes("file-manager")
