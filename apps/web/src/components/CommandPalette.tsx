@@ -77,6 +77,7 @@ import {
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -158,12 +159,15 @@ import {
   useAnyEnvironmentHiding,
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
+  usePaletteThreadShells,
   useProjects,
   useServerConfigs,
   useThreadHasSubagents,
   waitForProject,
 } from "../state/entities";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
+import { useUiStateStore } from "../uiStateStore";
+import { resolveThreadLastVisitedAt } from "./Sidebar.logic";
 import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
 import {
   resolveThreadActionProjectRef,
@@ -219,6 +223,8 @@ import {
   browseInputEndPaddingClass,
   buildBrowseGroups,
   buildRootGroups,
+  buildThreadListGroups,
+  threadListStatusGroupOf,
   buildLinkedThreadActionItems,
   buildCommandPaletteRows,
   enumerateCommandPaletteItems,
@@ -299,7 +305,9 @@ import {
   threadJumpIndexFromCommand,
 } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Switch } from "./ui/switch";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
@@ -320,6 +328,7 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
+const THREADS_VIEW_GROUP = "threads";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
 
 /** The submenu an open intent starts in; its groups resolve while rendering. */
@@ -343,11 +352,24 @@ function openIntentView(
         addonIcon: <PaletteIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: "themes", label: resolve(msg("Change theme")), items: [] }],
       };
+    case "threads":
+      return threadsView(resolve);
     case "search":
     case "change-workspace-folder":
     case undefined:
       return null;
   }
+}
+
+function threadsView(resolve: MessageResolver): CommandPaletteView {
+  return {
+    addonIcon: <MessagesSquareIcon className={ADDON_ICON_CLASS} />,
+    groups: [{ value: THREADS_VIEW_GROUP, label: resolve(msg("Threads")), items: [] }],
+  };
+}
+
+function isThreadsView(view: CommandPaletteView | null | undefined): boolean {
+  return view?.groups[0]?.value === THREADS_VIEW_GROUP;
 }
 
 const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
@@ -1198,6 +1220,10 @@ function OpenCommandPaletteDialog(props: {
     hasInteractedWithResults:
       threadSearchQuery.length > 0 && interactedSearchQuery === threadSearchQuery,
   });
+  const paletteThreadShells = usePaletteThreadShells();
+  const localLastVisitedAtByKey = useUiStateStore((state) =>
+    isThreadsView(currentView) ? state.threadLastVisitedAtById : null,
+  );
   // Recent means used recently: written in or opened, whichever is later. The
   // open thread would always lead that list, so it is left out.
   const activeThreadValue = activeThread
@@ -1217,6 +1243,7 @@ function OpenCommandPaletteDialog(props: {
     browseNavigation.invalidate();
     setPendingBrowseItemValue(null);
     dispatchSearch({ type: "push", view });
+    dispatchCommandPalette({ _tag: "ThreadsViewShown", shown: isThreadsView(view) });
     highlightClearedRef.current = true;
     setHighlightedItemValue(null);
   });
@@ -1235,6 +1262,10 @@ function OpenCommandPaletteDialog(props: {
       setAddProjectEnvironmentId(newProjectFlow.sourcesEnvironmentId);
     }
     dispatchSearch({ type: "back" });
+    dispatchCommandPalette({
+      _tag: "ThreadsViewShown",
+      shown: isThreadsView(viewStack.at(-2)?.view),
+    });
     setHighlightedItemValue(null);
   });
 
@@ -2041,6 +2072,15 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  actionItems.push({
+    kind: "submenu",
+    value: "action:threads",
+    shortcutCommand: "commandPalette.threads",
+    searchTerms: ["threads", "status", "list", "sidebar", "needs you", "working"],
+    title: gt`Threads`,
+    icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+    ...threadsView(messages),
+  });
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);
 
@@ -2277,50 +2317,81 @@ function OpenCommandPaletteDialog(props: {
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;
-  const searchedGroups = filterCommandPaletteGroups(
-    {
-      activeGroups,
-      query: deferredQuery,
-      isInSubmenu: currentView !== null,
-      ...(deferredQuery.trim().length > 0
-        ? {
-            allOptions: {
-              rootGroups,
-              nestedItems: buildNestedSearchItems(actionItems, deferredQuery),
-            },
-          }
-        : {}),
-      projectSearchItems: projectSearchItems,
-      settingsSearchItems,
-      threadSearchItems:
-        isLinkedThreadSearch && linkedThreadSearch?.linkedThreads
-          ? buildLinkedThreadActionItems(
-              {
-                ...linkedThreadSearch.linkedThreads,
-                threads: visibleLinkedThreads(
-                  linkedThreadSearch.linkedThreads.threads,
-                  linkedThreadSearch.linkedThreads.environmentId,
-                  linkedThreadRefs,
-                  hiddenKeys,
-                  hidingAnywhere,
-                ),
-                query: linkedThreadSearch.query,
-                icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
-                runThread: async (thread) => {
-                  await navigate({
-                    to: "/$environmentId/$threadId",
-                    params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
-                  });
+  const showsThreadsView = isThreadsView(currentView);
+  function threadListEntries() {
+    const now = new Date(searchNow).toISOString();
+    const threadByValue = new Map(
+      paletteThreadShells.map((thread) => [`thread:${thread.environmentId}:${thread.id}`, thread]),
+    );
+    return allThreadItems.flatMap((item) => {
+      const thread = threadByValue.get(item.value);
+      if (!thread) return [];
+      const lastVisitedAt = resolveThreadLastVisitedAt(
+        thread.lastVisitedAt,
+        localLastVisitedAtByKey?.[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+      );
+      return [{ item, status: threadListStatusGroupOf({ ...thread, lastVisitedAt }, now) }];
+    });
+  }
+  const threadListInput = showsThreadsView
+    ? { threads: threadListEntries(), query: deferredQuery, now: searchNow }
+    : null;
+  const searchedGroups = threadListInput
+    ? buildThreadListGroups(
+        { ...threadListInput, showsSettled: clientSettings.threadListShowsSettled },
+        messages,
+      )
+    : filterCommandPaletteGroups(
+        {
+          activeGroups,
+          query: deferredQuery,
+          isInSubmenu: currentView !== null,
+          ...(deferredQuery.trim().length > 0
+            ? {
+                allOptions: {
+                  rootGroups,
+                  nestedItems: buildNestedSearchItems(actionItems, deferredQuery),
                 },
-              },
-              messages,
-            )
-          : allThreadItems,
-      threadMessageItems: isLinkedThreadSearch ? [] : threadMessageItems,
-      now: searchNow,
-    },
-    messages,
-  );
+              }
+            : {}),
+          projectSearchItems: projectSearchItems,
+          settingsSearchItems,
+          threadSearchItems:
+            isLinkedThreadSearch && linkedThreadSearch?.linkedThreads
+              ? buildLinkedThreadActionItems(
+                  {
+                    ...linkedThreadSearch.linkedThreads,
+                    threads: visibleLinkedThreads(
+                      linkedThreadSearch.linkedThreads.threads,
+                      linkedThreadSearch.linkedThreads.environmentId,
+                      linkedThreadRefs,
+                      hiddenKeys,
+                      hidingAnywhere,
+                    ),
+                    query: linkedThreadSearch.query,
+                    icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+                    runThread: async (thread) => {
+                      await navigate({
+                        to: "/$environmentId/$threadId",
+                        params: buildThreadRouteParams(
+                          scopeThreadRef(thread.environmentId, thread.id),
+                        ),
+                      });
+                    },
+                  },
+                  messages,
+                )
+              : allThreadItems,
+          threadMessageItems: isLinkedThreadSearch ? [] : threadMessageItems,
+          now: searchNow,
+        },
+        messages,
+      );
+  const hidesMatchingSettledThreads =
+    threadListInput !== null &&
+    !clientSettings.threadListShowsSettled &&
+    searchedGroups.length === 0 &&
+    buildThreadListGroups({ ...threadListInput, showsSettled: true }).length > 0;
   // Jump shortcuts number the project rows as shown, so a pin cannot move a number to another row.
   const filteredGroups = searchedGroups.map((group) => {
     if (group.value !== NEW_THREAD_IN_GROUP) return group;
@@ -3715,7 +3786,15 @@ function OpenCommandPaletteDialog(props: {
           ? gt`Select`
           : undefined;
 
-  const footerTrailing = canOpenProjectFromFileManager ? (
+  const footerTrailing = showsThreadsView ? (
+    <ThreadListSettledSwitch
+      checked={clientSettings.threadListShowsSettled}
+      onCheckedChange={(checked) => {
+        clearTypedHighlight();
+        updateClientSettings({ threadListShowsSettled: checked });
+      }}
+    />
+  ) : canOpenProjectFromFileManager ? (
     <CommandFooterAction
       disabled={isPickingProjectFolder || workspaceFolderPending}
       onClick={() => {
@@ -3740,6 +3819,7 @@ function OpenCommandPaletteDialog(props: {
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label={gt`Command palette`}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
+      loopFocus={!showsThreadsView}
       footerActionLabel={footerActionLabel}
       footerTrailing={footerTrailing}
       inputAccessory={inputAccessory}
@@ -3754,20 +3834,25 @@ function OpenCommandPaletteDialog(props: {
                     willCreateProjectPath,
                     hasHighlightedBrowseItem,
                   })
-                : undefined,
-        placeholder: inputPlaceholder,
+                : showsThreadsView
+                  ? "*:data-[slot=autocomplete-input]:ps-26! sm:*:data-[slot=autocomplete-input]:ps-26!"
+                  : undefined,
+        placeholder: showsThreadsView ? gt`Search threads...` : inputPlaceholder,
         "aria-describedby": inputAccessory ? submitButtonId : undefined,
         ...(isSubmenu
           ? {
               startAddon: (
-                <button
-                  type="button"
-                  className="flex cursor-pointer items-center"
-                  aria-label={gt`Back`}
-                  onClick={popView}
-                >
-                  <ArrowLeftIcon />
-                </button>
+                <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="flex cursor-pointer items-center"
+                    aria-label={gt`Back`}
+                    onClick={popView}
+                  >
+                    <ArrowLeftIcon />
+                  </button>
+                  {showsThreadsView ? <Badge variant="secondary">{gt`Threads`}</Badge> : null}
+                </span>
               ),
             }
           : isBrowsing
@@ -3865,13 +3950,45 @@ function OpenCommandPaletteDialog(props: {
                   ? {
                       emptyStateMessage: gt`Press Enter to create this folder and add it as a project.`,
                     }
-                  : isThreadSearchPending
-                    ? { emptyStateMessage: gt`Searching thread messages…` }
-                    : isThreadSearchFailed
-                      ? { emptyStateMessage: gt`Couldn't search thread messages.` }
-                      : {})}
+                  : hidesMatchingSettledThreads
+                    ? {
+                        emptyStateMessage: gt`No matching threads. Turn on Show settled to include settled threads.`,
+                      }
+                    : isThreadSearchPending
+                      ? { emptyStateMessage: gt`Searching thread messages…` }
+                      : isThreadSearchFailed
+                        ? { emptyStateMessage: gt`Couldn't search thread messages.` }
+                        : {})}
         />
       </CommandPaletteThreadQueryContext>
     </CommandPaletteContent>
+  );
+}
+
+function ThreadListSettledSwitch(props: {
+  readonly checked: boolean;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  const labelId = useId();
+  return (
+    // A label would hand focus to the switch; the search input keeps it so the arrows still move the list.
+    <div
+      className="flex items-center gap-2 text-muted-foreground text-xs"
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <span
+        id={labelId}
+        className="cursor-pointer"
+        onClick={() => props.onCheckedChange(!props.checked)}
+      >
+        <T>Show settled</T>
+      </span>
+      <Switch
+        aria-labelledby={labelId}
+        checked={props.checked}
+        size="sm"
+        onCheckedChange={props.onCheckedChange}
+      />
+    </div>
   );
 }

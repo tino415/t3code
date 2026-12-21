@@ -10,6 +10,7 @@ import {
   rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
+  threadRecentUse,
   type SearchMatchHint,
   type SearchRange,
   type ThreadSearchSubject,
@@ -18,6 +19,15 @@ import {
   filterSearchableThreads,
   threadSearchSubject,
 } from "@t3tools/client-runtime/state/thread-search";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+} from "@t3tools/client-runtime/state/thread-status";
+import {
+  effectiveSnoozed,
+  type ThreadSnoozeShell,
+} from "@t3tools/client-runtime/state/thread-settled";
 import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
 import type { DraftId } from "../composerDraftStore";
 import type { ShortcutMatchContext } from "../keybindings";
@@ -92,7 +102,7 @@ export interface WorkspaceFolderPickerTarget {
 }
 
 export type CommandPaletteOpenIntent =
-  | { readonly kind: "new-thread-in" | "change-theme" }
+  | { readonly kind: "new-thread-in" | "change-theme" | "threads" }
   | { readonly kind: "change-workspace-folder"; readonly target: WorkspaceFolderPickerTarget }
   | {
       readonly kind: "add-project";
@@ -128,6 +138,8 @@ export type CommandPaletteUiAction =
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenChangeTheme" }
+  | { readonly _tag: "ToggleThreads" }
+  | { readonly _tag: "ThreadsViewShown"; readonly shown: boolean }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
@@ -195,6 +207,17 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "new-thread-in" });
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
+    case "ToggleThreads":
+      return state.open && state.mode === "command" && state.openIntent?.kind === "threads"
+        ? { open: false, mode: state.mode, openIntent: null, session }
+        : openWithIntent({ kind: "threads" });
+    case "ThreadsViewShown": {
+      const showsThreads = state.openIntent?.kind === "threads";
+      const ownsIntent = state.openIntent === null || showsThreads;
+      return state.open && state.mode === "command" && ownsIntent && showsThreads !== action.shown
+        ? { ...state, openIntent: action.shown ? { kind: "threads" } : null }
+        : state;
+    }
   }
 }
 
@@ -891,6 +914,86 @@ export function buildRootGroups(
     });
   }
   return groups;
+}
+
+const THREAD_LIST_STATUS_GROUPS = [
+  { value: "needs-you", label: msg("Needs you") },
+  { value: "failed", label: msg("Failed") },
+  { value: "done-unread", label: msg("Done unread") },
+  { value: "idle", label: msg("Idle") },
+  { value: "working", label: msg("Working") },
+  { value: "waiting", label: msg("Waiting") },
+  { value: "snoozed", label: msg("Snoozed") },
+  { value: "settled", label: msg("Settled") },
+] as const;
+
+export type ThreadListStatusGroup = (typeof THREAD_LIST_STATUS_GROUPS)[number]["value"];
+
+export function threadListStatusGroupOf(
+  thread: ThreadListRowStatusInput &
+    ThreadSnoozeShell &
+    Pick<SidebarThreadSummary, "settledOverride">,
+  now: string,
+): ThreadListStatusGroup {
+  if (effectiveSnoozed(thread, { now })) return "snoozed";
+  if (thread.settledOverride === "settled") return "settled";
+  switch (resolveThreadListRowStatus(thread)) {
+    case "approval":
+    case "input":
+    case "action":
+    case "request":
+    case "limited":
+      return "needs-you";
+    case "failed":
+      return "failed";
+    case "preparing":
+    case "working":
+      return "working";
+    case "waiting":
+      return "waiting";
+    case "connecting":
+    case "reconnecting":
+    case "offline":
+    case "ready":
+      return hasUnseenCompletion(thread) ? "done-unread" : "idle";
+  }
+}
+
+export function buildThreadListGroups(
+  input: {
+    readonly threads: ReadonlyArray<{
+      readonly item: CommandPaletteActionItem;
+      readonly status: ThreadListStatusGroup;
+    }>;
+    readonly query: string;
+    readonly now: number;
+    readonly showsSettled: boolean;
+  },
+  resolve: MessageResolver = mSource,
+): CommandPaletteGroup[] {
+  const normalizedQuery = foldSearchQuery(input.query);
+  const matches =
+    normalizedQuery.length === 0
+      ? null
+      : new Set(
+          rankSearchGroups([{ group: null, items: input.threads }], ({ item }, options) =>
+            item.threadSearch
+              ? scoreThreadSearch(normalizedQuery, item.threadSearch, input.now, options)
+              : null,
+          ).flatMap(({ ranked }) => ranked.map(({ item }) => item.item.value)),
+        );
+  const recentUse = (item: CommandPaletteActionItem) =>
+    item.threadSearch ? threadRecentUse(item.threadSearch) : 0;
+  return THREAD_LIST_STATUS_GROUPS.flatMap(({ value, label }) => {
+    if (value === "settled" && !input.showsSettled) return [];
+    const items = input.threads
+      .filter(({ item, status }) => status === value && (matches?.has(item.value) ?? true))
+      .map(({ item }) => item)
+      .toSorted((left, right) => recentUse(right) - recentUse(left));
+    return items.length === 0
+      ? []
+      : [{ value: `thread-status:${value}`, label: resolve(label), items }];
+  });
 }
 
 export function getCommandPaletteInputPlaceholder(
