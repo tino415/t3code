@@ -4336,6 +4336,7 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
                   pendingApprovals={pendingApprovals}
+                  pendingUserInputs={composerMounted ? pendingUserInputs : undefined}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
                   onRespondToApproval={onRespondToApprovalStable}

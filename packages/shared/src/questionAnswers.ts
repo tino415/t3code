@@ -64,7 +64,7 @@ function isAttachmentPathBlock(text: string, attachments: readonly AnswerAttachm
 }
 
 // Mirrors appendUserInputAttachmentPaths in apps/server/src/provider/userInputAttachments.ts.
-function stripAttachmentPathLines(
+export function stripAttachmentPathLines(
   value: unknown,
   attachments: readonly AnswerAttachment[] | undefined,
 ): unknown {

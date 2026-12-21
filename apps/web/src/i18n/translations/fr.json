@@ -11040,6 +11040,19 @@
   "d59f43c16eeb635a": "Approbation d’accès d’app",
   "bc19acf16bc1916c": "Demande d’accès d’app",
   "b7419ed1c775db7e": "Le processus du fournisseur n’existe plus. Interrompez ou redémarrez l’exécution pour répondre.",
+  "7ed6e62413a8a3e3": "T3 Code asked",
+  "f038cc95f012ea40": "(picked)",
+  "3925b4862bc9cf24": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "You answered",
+        "other": ["You answered ", ["count"], " questions"]
+      }
+    ]
+  ],
+  "57b7ff84464f35f3": "Not answered",
   "d7dd8bda8962c48f": "Texte collé",
   "799ec087e40f686e": "Fichier",
   "070389481f9e36c9": "Envoi de la pièce jointe",

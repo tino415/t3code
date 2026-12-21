@@ -353,6 +353,7 @@ describe("MessagesTimeline work rows", () => {
     setup();
     const props = baseProps();
     const runId = RunId.make("active");
+    const requestId = RuntimeRequestId.make("question");
     const entries = [
       message("Run the checks.", {}, "earlier-prompt"),
       message("Previous result.\n\n".repeat(36), { role: "assistant" }, "earlier-reply"),
@@ -365,6 +366,7 @@ describe("MessagesTimeline work rows", () => {
         label: "Input requested",
         itemType: "user_input_request",
         tone: "tool",
+        projectedItem: v2Item("user_input_request", { requestId, questions: [] }),
       }),
       message("Still working.", { role: "assistant", runId }, "last"),
     ];
@@ -378,6 +380,15 @@ describe("MessagesTimeline work rows", () => {
           isWorking
           runningRunId={runId}
           awaitingUser="input"
+          pendingUserInputs={[
+            {
+              requestId,
+              createdAt: CREATED_AT,
+              questions: [],
+              responseCapability: "live",
+              dismissible: false,
+            },
+          ]}
           contentInsetEndAdjustment={inset}
         />
       </div>
@@ -966,7 +977,7 @@ describe("MessagesTimeline work rows", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("shows empty answers to a question in the row and its details", async () => {
+  it("shows empty answers to a question in its answer bubble", async () => {
     setup();
     await using screen = await renderTimeline(
       deriveTimelineEntriesFromVisibleTurnItems({
@@ -1000,10 +1011,48 @@ describe("MessagesTimeline work rows", () => {
         optimisticMessages: [],
       }),
     );
-    const row = screen.button(/Which target\?/);
-    expect(row.textContent).toContain("Submit empty value · None selected");
-    await click(row);
-    await vi.waitFor(() => expect(screen.text()).toContain("Which extras?None selected"));
+    await vi.waitFor(() => expect(screen.text()).toContain("TargetSubmit empty value"));
+    expect(screen.text()).toContain("ExtrasNone selected");
+    await expect
+      .element(screen.getByRole("listitem").filter({ hasText: "Submit empty value" }))
+      .toHaveAttribute("data-picked", "true");
+  });
+
+  it("shows an answered question with live links and its picked option marked", async () => {
+    setup();
+    await using screen = await renderTimeline(
+      deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: [
+          v2Item("user_input_request", {
+            updatedAt: DateTime.makeUnsafe(CREATED_AT),
+            requestId: "question",
+            questions: [
+              {
+                id: "plan",
+                header: "Plan",
+                question: "The plan is at [the review page](https://example.com/plan). Approve it?",
+                options: [
+                  { label: "Approve", description: "The card moves to Next" },
+                  { label: "Drop", description: "The card closes" },
+                ],
+              },
+            ],
+            questionAnswer: {
+              requestId: "question",
+              answers: { plan: "Approve" },
+              attachmentsByQuestionId: {},
+            },
+          }),
+        ],
+        optimisticMessages: [],
+      }),
+    );
+    await expect
+      .element(screen.getByRole("link", { name: "the review page" }))
+      .toHaveAttribute("href", "https://example.com/plan");
+    const option = (label: string) => screen.getByRole("listitem").filter({ hasText: label });
+    await expect.element(option("Approve")).toHaveAttribute("data-picked", "true");
+    await expect.element(option("Drop")).not.toHaveAttribute("data-picked");
   });
 });
 

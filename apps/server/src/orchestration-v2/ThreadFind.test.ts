@@ -378,6 +378,38 @@ describe("V2 thread find", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("numbers an answered card's hits as shown, the questions before the answers", () =>
+    Effect.gen(function* () {
+      const projection = yield* setup;
+      const card: OrchestrationV2TurnItem = {
+        ...item("question", 1, ""),
+        type: "user_input_request",
+        requestId: RuntimeRequestId.make("question"),
+        questions: [
+          { id: "a", header: "Cache", question: "Drop the zorb cache?", options: [] },
+          { id: "b", header: "Index", question: "Keep the zorb index?", options: [] },
+        ],
+        questionAnswer: {
+          requestId: "question",
+          answers: { a: "Yes, flush zorb now", b: "No" },
+          attachmentsByQuestionId: {},
+          questionTextById: { a: "Drop the zorb cache?", b: "Keep the zorb index?" },
+        },
+      };
+      yield* putItems([card]);
+      const answer = yield* projection.searchThread({
+        threadId,
+        query: "zorb",
+        start: {
+          entryId: "question",
+          occurrence: 0,
+          near: { before: "Yes, flush ", after: " now" },
+        },
+      });
+      assert.equal(answer.match?.occurrence, 2);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("skips the question an older answered card without question text does not show", () =>
     Effect.gen(function* () {
       const projection = yield* setup;

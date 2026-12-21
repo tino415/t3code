@@ -8,23 +8,30 @@ import {
 } from "./turnFoldReplies.ts";
 
 describe("turnFoldReplies", () => {
-  it("keeps the assistant context immediately before an answered question", () => {
-    const entries: TurnFoldReplyEntry[] = [
-      { kind: "assistant", id: "early", text: "Checking the codebase." },
-      { kind: "work" },
-      {
-        kind: "assistant",
-        id: "context",
-        text: "The pin icon is just the hover button on the highlighted row.",
-      },
-      { kind: "reasoning" },
-      { kind: "work", toolName: "AskUserQuestion" },
-      { kind: "question-answer" },
-      { kind: "work" },
-      { kind: "assistant", id: "final", text: "Sol round 2 is running." },
-    ];
-    expect([...selectRetainedTurnFoldAssistantIds(entries)]).toEqual(["context"]);
-  });
+  it.each<[string, TurnFoldReplyEntry, string[]]>([
+    ["an answered question", { kind: "question-answer" }, ["context"]],
+    ["an unanswered question", { kind: "interactive-pause", question: true }, ["context"]],
+    ["an approval", { kind: "interactive-pause" }, []],
+  ])(
+    "keeps the assistant context right before a question, not another request: %s",
+    (_, request, retained) => {
+      const entries: TurnFoldReplyEntry[] = [
+        { kind: "assistant", id: "early", text: "Checking the codebase." },
+        { kind: "work" },
+        {
+          kind: "assistant",
+          id: "context",
+          text: "The pin icon is just the hover button on the highlighted row.",
+        },
+        { kind: "reasoning" },
+        { kind: "work", toolName: "AskUserQuestion" },
+        request,
+        { kind: "work" },
+        { kind: "assistant", id: "final", text: "Sol round 2 is running." },
+      ];
+      expect([...selectRetainedTurnFoldAssistantIds(entries)]).toEqual(retained);
+    },
+  );
 
   describe("a short sign-off after an answer", () => {
     const answer = {

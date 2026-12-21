@@ -24,7 +24,7 @@ export type TurnFoldReplyEntry =
   /** A settled subagent wake run folded into this turn starts here. */
   | { readonly kind: "wake" }
   | { readonly kind: "question-answer" }
-  | { readonly kind: "interactive-pause" }
+  | { readonly kind: "interactive-pause"; readonly question?: true }
   | { readonly kind: "reasoning" }
   | {
       readonly kind: "work";
@@ -95,6 +95,7 @@ export function turnItemFoldReplyEntry(
     | undefined,
 ): TurnFoldReplyEntry {
   if (item?.type === "reasoning") return { kind: "reasoning" };
+  if (item?.type === "user_input_request") return { kind: "interactive-pause", question: true };
   if (item !== undefined && INTERACTIVE_REQUEST_TYPES.has(item.type)) {
     return { kind: "interactive-pause" };
   }
@@ -187,7 +188,7 @@ function isSubstantiveReply(reply: AssistantReply): boolean {
 
 /**
  * Replies a collapsed turn keeps visible besides its last one: mid-turn async
- * notifications, the reply before an answered question, the reply a steer
+ * notifications, the reply before a question, the reply a steer
  * responded to, the answer a subagent wake followed, and the answer a short
  * sign-off followed.
  */
@@ -201,7 +202,10 @@ export function selectRetainedTurnFoldAssistantIds(
       retained.add(entry.id);
       continue;
     }
-    if (entry.kind === "question-answer") {
+    if (
+      entry.kind === "question-answer" ||
+      (entry.kind === "interactive-pause" && entry.question)
+    ) {
       const reply = replyBefore(
         entries,
         index,
