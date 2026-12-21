@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useSyncExternalStore } from "react";
 import { useGT } from "gt-react";
 import { Volume2Icon } from "lucide-react";
 import type { ReadAloudSettings } from "@t3tools/contracts";
@@ -21,6 +21,7 @@ type ReadAloudButtonProps = {
   text: string;
   /** The reply's host's `windowsDrivePaths` capability. */
   windowsDrivePaths: boolean | undefined;
+  insideTrigger?: boolean;
 };
 
 export function ReadAloudButton(props: ReadAloudButtonProps) {
@@ -34,6 +35,7 @@ function EnabledReadAloudButton({
   text,
   settings,
   windowsDrivePaths,
+  insideTrigger = false,
 }: ReadAloudButtonProps & { settings: ReadAloudSettings }) {
   const action = useSyncExternalStore(readAloudController.subscribe, () =>
     readAloudButtonAction(readAloudController.getSnapshot(), id),
@@ -52,21 +54,38 @@ function EnabledReadAloudButton({
       : action === "resume"
         ? gt`Resume reading`
         : gt`Read aloud`;
+  const toggleReading = async () => {
+    await readAloudController.toggle(id, text, settings, { windowsDrivePaths });
+    toastReadAloudError(id, gt`Could not read aloud`);
+  };
+  // Inside another trigger's button, a click or Enter must not also toggle that trigger.
+  const triggerSafeProps = insideTrigger
+    ? {
+        render: <span role="button" tabIndex={0} />,
+        onClick: (event: MouseEvent) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void toggleReading();
+        },
+        onKeyDown: (event: KeyboardEvent) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          void toggleReading();
+        },
+      }
+    : { type: "button" as const, onClick: toggleReading };
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
-            type="button"
             size="xs"
             // The player above the composer shows what is being read; this only marks which reply.
             variant={reading ? "ghost" : "ghost-muted"}
             aria-label={label}
             aria-pressed={reading}
-            onClick={async () => {
-              await readAloudController.toggle(id, text, settings, { windowsDrivePaths });
-              toastReadAloudError(id, gt`Could not read aloud`);
-            }}
+            {...triggerSafeProps}
           >
             <Volume2Icon className="size-3" />
           </Button>
