@@ -33,6 +33,7 @@ import {
   liveAnswerPreview,
   deriveMessagesTimelineRowsWithState,
   type MessagesTimelineRow,
+  type MessagesTimelineRowsInput,
   workEntryDisplayLabel,
   workEntryIsVisibleInGroup,
   questionOf,
@@ -711,6 +712,75 @@ describe("deriveMessagesTimelineRows", () => {
     const finalRow = rows.find((row) => row.id === "assistant-final-entry");
     expect(finalRow?.kind === "message" && finalRow.showAssistantMeta).toBe(true);
     expect(rows.at(-1)).toMatchObject({ kind: "thinking" });
+  });
+
+  it("only enables assistant copy for the terminal assistant message of a finished run or one waiting on the user", () => {
+    const message = (id: string, role: "user" | "assistant", text: string, at: string) => ({
+      id: `${id}-entry`,
+      kind: "message" as const,
+      createdAt: at,
+      message: {
+        id: MessageId.make(id),
+        role,
+        text,
+        runId: role === "assistant" ? RunId.make("turn-1") : null,
+        createdAt: at,
+        updatedAt: at,
+        streaming: false,
+      },
+    });
+    const assistantRowsFor = (
+      runState: Pick<
+        MessagesTimelineRowsInput,
+        "isWorking" | "runningRunId" | "pendingApprovalRequestIds" | "pendingUserInputRequestIds"
+      >,
+    ) =>
+      deriveMessagesTimelineRows({
+        timelineEntries: [
+          message("user-1", "user", "Write a poem", "2026-01-01T00:00:00Z"),
+          message(
+            "assistant-thought",
+            "assistant",
+            "I should ground this first.",
+            "2026-01-01T00:00:10Z",
+          ),
+          message("assistant-final", "assistant", "Here is the poem.", "2026-01-01T00:00:20Z"),
+        ],
+        expandedRunIds: new Set([RunId.make("turn-1")]),
+        activeTurnStartedAt: null,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        ...runState,
+      })
+        .filter(
+          (row): row is Extract<MessagesTimelineRow, { kind: "message" }> =>
+            row.kind === "message" && row.message.role === "assistant",
+        )
+        .map(({ showAssistantMeta, showAssistantCopyButton, assistantCopyStreaming }) => ({
+          showAssistantMeta,
+          showAssistantCopyButton,
+          assistantCopyStreaming,
+        }));
+    const running = { isWorking: true, runningRunId: RunId.make("turn-1") };
+    const lastMessageFinal = [
+      { showAssistantMeta: false, showAssistantCopyButton: false, assistantCopyStreaming: false },
+      { showAssistantMeta: true, showAssistantCopyButton: true, assistantCopyStreaming: false },
+    ];
+
+    expect(assistantRowsFor({ isWorking: false })).toEqual(lastMessageFinal);
+    expect(
+      assistantRowsFor({
+        ...running,
+        pendingUserInputRequestIds: new Set([RuntimeRequestId.make("input-request")]),
+      }),
+    ).toEqual(lastMessageFinal);
+    expect(
+      assistantRowsFor({
+        ...running,
+        pendingApprovalRequestIds: new Set([RuntimeRequestId.make("approval-request")]),
+      }),
+    ).toEqual(lastMessageFinal);
+    expect(assistantRowsFor(running).map((row) => row.showAssistantMeta)).toEqual([false, false]);
   });
 
   it("does not show Thinking once the provider turn has ended or its reply is streaming", () => {

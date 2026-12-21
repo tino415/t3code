@@ -1,4 +1,9 @@
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  type RuntimeRequestId,
+  type ScopedThreadRef,
+  type UserInputQuestion,
+} from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { markdownFieldsDirection, markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
 import {
@@ -33,6 +38,10 @@ import { isInSideChatPane } from "~/lib/sideChatPane";
 import { observeResize } from "~/lib/observeResize";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
+import { ReadAloudButton } from "./ReadAloudButton";
+import { readAloudController } from "../../speech/readAloud";
+import { serverEnvironment } from "../../state/server";
+import { useAtomValue } from "@effect/atom-react";
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -120,6 +129,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   // Keep question identity stable for its shortcut listener.
   const progress = derivePendingUserInputProgress(prompt.questions, answers, questionIndex);
   const activeQuestion = progress.activeQuestion;
+  const readAloudId = activeQuestion
+    ? questionReadAloudId(threadRef, prompt.requestId, activeQuestion.id)
+    : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- An answered or dismissed question stops being read once its card is gone.
+  useEffect(() => {
+    if (!readAloudId) return;
+    return () => {
+      if (readAloudController.getSnapshot().id === readAloudId) readAloudController.stop();
+    };
+  }, [readAloudId]);
+  const windowsDrivePaths = useAtomValue(
+    serverEnvironment.configValueAtom(threadRef.environmentId),
+    (config) => config?.environment.capabilities.windowsDrivePaths,
+  );
   const customAnswerActive = progress.customAnswer.trim().length > 0;
   // Read before later hooks to preserve the question's compiler cache.
   const draftSelectedOptions = activeQuestion?.options.map(
@@ -315,6 +338,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               {questionIndex + 1}/{prompt.questions.length}
             </ComposerBanner.Count>
           ) : null}
+          <ReadAloudButton
+            id={questionReadAloudId(threadRef, prompt.requestId, activeQuestion.id)}
+            text={questionSpeechText(activeQuestion)}
+            windowsDrivePaths={windowsDrivePaths}
+            insideTrigger
+          />
           <Button
             render={<span role="button" tabIndex={0} />}
             size="icon-xs"
@@ -538,6 +567,25 @@ function useFillChatArea({
       scroll.style.removeProperty("max-height");
     };
   }, [enabled, panelRef, scroll]);
+}
+
+function questionReadAloudId(
+  threadRef: ScopedThreadRef,
+  requestId: RuntimeRequestId,
+  questionId: string,
+) {
+  return `${scopedThreadKey(threadRef)}:question:${requestId}:${questionId}`;
+}
+
+function questionSpeechText(question: UserInputQuestion): string {
+  return [
+    question.question,
+    ...question.options.flatMap((option) =>
+      option.description && option.description !== option.label
+        ? [option.label, option.description]
+        : [option.label],
+    ),
+  ].join("\n\n");
 }
 
 // Drawn with ui/radio-group's look instead of using its Radio: Radio only checks inside a
