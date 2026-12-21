@@ -512,10 +512,8 @@ describe("GhosttyTerminalSurface visibility", () => {
     });
     vi.stubGlobal(
       "KeyboardEvent",
-      class {
-        constructor(type: string, init: KeyboardEventInit) {
-          Object.assign(this, { type, repeat: false, getModifierState: () => false, ...init });
-        }
+      function KeyboardEvent(this: object, type: string, init: KeyboardEventInit) {
+        Object.assign(this, { type, repeat: false, getModifierState: () => false, ...init });
       },
     );
     const harness = createHarness();
