@@ -20,7 +20,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { useDiffPanelStore } from "../../diffPanelStore";
+import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
+import { configuredHostedAppUrl } from "../../hostedPairing";
+import { rightPanelSearchOfSurface } from "../../rightPanelSearch";
+import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
   selectSelectedRightPanelSurface,
@@ -332,6 +335,27 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     });
   };
   const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
+  const copyRightPanelLink = (surface: RightPanelSurface) => {
+    if (activeThreadRef === null) return;
+    const selection = selectThreadDiffPanelSelection(useDiffPanelStore.getState(), activeThreadRef);
+    const panel = rightPanelSearchOfSurface(
+      surface,
+      selection.kind === "turn" ? selection.turnId : null,
+    );
+    const link = hostedThreadLink(activeThreadRef, configuredHostedAppUrl(), panel);
+    void writeTextToClipboard(link).then(
+      () => toastManager.add({ type: "success", title: m(msg("Link copied")), description: link }),
+      (error) =>
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: m(msg("Failed to copy link")),
+            description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+          }),
+        ),
+    );
+  };
+  const copyRightPanelLinkStable = useStableCallback(copyRightPanelLink);
   const addPullRequestSurface = () => {
     if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
       return;
@@ -378,6 +402,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addSubagentsSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
+    copyRightPanelLinkStable,
     createBrowserSurface,
     createBrowserSurfaceStable,
     duplicateBrowserSurfaceStable,
