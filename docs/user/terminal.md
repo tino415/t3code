@@ -36,6 +36,8 @@ Each terminal retains up to **5,000 lines** and **8 MiB** of scrollback on the s
 | Select all retained output | `Cmd+A`                            | `Ctrl+Shift+A` (`Ctrl+A` stays shell home)   |
 | Paste                      | `Cmd+V`                            | `Ctrl+V` on Windows, `Ctrl+Shift+V` on Linux |
 | Next / previous terminal   | `Cmd+Shift+]` / `Cmd+Shift+[`      | `Ctrl+Alt+]` / `Ctrl+Alt+[`                  |
+| Select last output         | `Cmd+Shift+L`                      | `Ctrl+Shift+L`                               |
+| Add selection to chat      | `Cmd+Shift+Enter`                  | `Ctrl+Shift+Enter`                           |
 
 On iOS/iPadOS, long-press the terminal to paste or choose **Select Text**.
 
@@ -43,6 +45,12 @@ In a phone browser, a key bar below the terminal gives Esc, Tab, Ctrl, Alt and
 the arrow keys while the on-screen keyboard is open. Tap Ctrl or Alt, then the
 next key you type or tap gets that modifier; Ctrl then V pastes the phone's
 clipboard.
+
+Select last output picks what the last command printed, counting commands run with Enter or a Run button.
+
+## Run an agent's shell block
+
+To run a shell block from an agent reply in a busy terminal, such as an ssh session, or in a right-panel terminal, click into that terminal, then use the block's **Run in** button. The block goes to whatever runs in that terminal, so check the name first.
 
 ## fish shell
 

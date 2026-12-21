@@ -13459,5 +13459,8 @@
   "c9ec5fd8308c90b9": "Pfeil nach links",
   "d21039b9621be7a7": "Pfeil nach oben",
   "91ebbb425ed98892": "Pfeil nach unten",
-  "4bbd443acbc27a55": "Pfeil nach rechts"
+  "4bbd443acbc27a55": "Pfeil nach rechts",
+  "c25a5fddb9c2de2a": "Select last output",
+  "ac62c87f322cfce7": ["Run in ", ["terminal"]],
+  "4512416721c7c9e9": "Failed to run the command in the terminal."
 }

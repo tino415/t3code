@@ -52,6 +52,7 @@ import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRunt
 import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { preserveReadingPosition } from "~/lib/preserveReadingPosition";
+import type { FocusedTerminalRun } from "~/lib/terminalFocus";
 import { useStableCallback } from "~/hooks/useStableCallback";
 
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
@@ -369,6 +370,7 @@ interface MessagesTimelineProps {
   onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   onSendAppMessage?: (text: string) => Promise<void>;
   onRunShellCommand?: (command: string) => void;
+  focusedTerminalRun?: FocusedTerminalRun | null;
   isRevertingCheckpoint: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;
   onFileOpen?: (attachment: ChatFileAttachment) => void;
@@ -493,6 +495,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onUseArtifactTemplate = NOOP_USE_ARTIFACT_TEMPLATE,
   onSendAppMessage,
   onRunShellCommand,
+  focusedTerminalRun = null,
   isRevertingCheckpoint,
   onImageExpand,
   onFileOpen = NOOP_OPEN_ATTACHMENT,
@@ -1568,6 +1571,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     activeThreadEnvironmentId,
     onRevertToTurnCount,
     onRunShellCommand,
+    focusedTerminalRun,
     findActive,
     onImageExpand,
     onFileOpen,

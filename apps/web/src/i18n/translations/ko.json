@@ -12445,5 +12445,8 @@
   "c9ec5fd8308c90b9": "왼쪽 화살표",
   "d21039b9621be7a7": "위쪽 화살표",
   "91ebbb425ed98892": "아래쪽 화살표",
-  "4bbd443acbc27a55": "오른쪽 화살표"
+  "4bbd443acbc27a55": "오른쪽 화살표",
+  "c25a5fddb9c2de2a": "Select last output",
+  "ac62c87f322cfce7": ["Run in ", ["terminal"]],
+  "4512416721c7c9e9": "Failed to run the command in the terminal."
 }

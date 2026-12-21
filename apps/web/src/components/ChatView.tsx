@@ -2326,6 +2326,7 @@ export default function ChatView(props: ChatViewProps) {
     addTerminalContextToDraftStable,
     addTerminalSurfaceStable,
     closePanelTerminalStable,
+    focusedTerminalRun,
     lastInvokedScriptByProjectId,
     runProjectScriptStable,
     runShellCommandStable,
@@ -4109,6 +4110,7 @@ export default function ChatView(props: ChatViewProps) {
     hostRef: scopeThreadRef(environmentId, threadId),
     openToolDiff: onOpenToolDiffStable,
     runShellCommand: runSideChatShellCommandStable,
+    focusedTerminalRun: canOperateTerminal ? focusedTerminalRun : null,
   };
 
   if (!activeThread) {
@@ -4399,7 +4401,14 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject && !runsOutsideHostCheckout
-                    ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
+                    ? {
+                        onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable,
+                        focusedTerminalRun: parentPanel
+                          ? parentPanel.focusedTerminalRun
+                          : canOperateTerminal
+                            ? focusedTerminalRun
+                            : null,
+                      }
                     : {})}
                   isWorking={isWorking}
                   runlessWorkActive={runlessWorkStartedAt !== null}
