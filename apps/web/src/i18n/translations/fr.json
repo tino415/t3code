@@ -8061,6 +8061,12 @@
       "v": "v"
     }
   ],
+  "347b02701ff95717": "Échap",
+  "5d369496caeb8965": "Tabulation",
+  "c9ec5fd8308c90b9": "Flèche gauche",
+  "d21039b9621be7a7": "Flèche haut",
+  "91ebbb425ed98892": "Flèche bas",
+  "4bbd443acbc27a55": "Flèche droite",
   "4f55be1fe16f685e": "Sur une autre machine, l’agent de cette machine ne peut donc pas le lire. Retirez-le ou revenez en arrière pour envoyer.",
   "5bbac0e5afeec779": "Fil actuel",
   "1f5e04895bb5ed00": ["Fil, ", ["title"]],

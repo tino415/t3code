@@ -657,6 +657,8 @@ export interface GhosttyTerminalSurfaceOptions {
   /** Read after font and WASM loading. */
   readonly visible?: boolean;
   readonly onData: (data: string) => void;
+  /** Keys and text the user types; falls back to `onData`. */
+  readonly onTyped?: (data: string) => void;
   /** Input bytes that are not UTF-8, one UTF-16 code unit per byte. */
   readonly onBinary: (data: string) => void;
   /** The terminal's own answers to queries from the PTY (DA, DSR, DECRQM), never typed input. */
@@ -1223,6 +1225,27 @@ export class GhosttyTerminalSurface {
     this.input.focus({ preventScroll: true });
   }
 
+  pressKey(press: KeyboardEventInit): void {
+    if (this.disposed) return;
+    this.clearPrimedCopy();
+    this.restartComposition();
+    const event = new KeyboardEvent("keydown", press);
+    const data = this.core.encodeKey(event) + this.core.encodeKey(event, "release");
+    if (data.length > 0) this.options.onData(data);
+  }
+
+  // Text already sent stays in the IME word; emptying the field makes the IME start a new one, so a
+  // later autocorrect is not diffed against a word the shell no longer holds.
+  restartComposition(): void {
+    if (!this.composing || !this.sendsCompositionAsTyped) return;
+    this.compositionSent = "";
+    this.input.value = "";
+  }
+
+  private sendTyped(data: string): void {
+    (this.options.onTyped ?? this.options.onData)(data);
+  }
+
   /** Claims before reading; later shortcut or native pastes supersede the pending read. */
   async pasteFromClipboard(
     readText: () => Promise<string>,
@@ -1591,7 +1614,7 @@ export class GhosttyTerminalSurface {
         snapshot.cursorY,
       ).text.trimEnd();
     }
-    this.options.onData(data);
+    this.sendTyped(data);
   };
 
   private readonly onKeyUp = (event: KeyboardEvent) => {
@@ -1811,7 +1834,7 @@ export class GhosttyTerminalSurface {
       ? compositionDelta(this.compositionSent, data)
       : data;
     this.compositionSent = "";
-    if (unsent.length > 0) this.options.onData(unsent);
+    if (unsent.length > 0) this.sendTyped(unsent);
     this.input.value = "";
     this.compositionInputToSuppress = data;
     this.compositionSuppressionTimer = window.setTimeout(() => {
@@ -1835,14 +1858,14 @@ export class GhosttyTerminalSurface {
       return;
     }
     this.clearCompositionInputSuppression();
-    if (data.length > 0) this.options.onData(data);
+    if (data.length > 0) this.sendTyped(data);
     this.input.value = "";
   };
 
   private sendComposingText(): void {
     const delta = compositionDelta(this.compositionSent, this.input.value);
     this.compositionSent = this.input.value;
-    if (delta.length > 0) this.options.onData(delta);
+    if (delta.length > 0) this.sendTyped(delta);
   }
 
   private clearCompositionInputSuppression(): void {
