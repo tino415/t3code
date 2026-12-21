@@ -2,6 +2,7 @@ import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkill
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
+import type { FocusedTerminalRun } from "../../lib/terminalFocus";
 import type {
   ProviderApprovalDecision,
   ResponseContextRecord,
@@ -76,6 +77,7 @@ export interface TimelineRowSharedState {
   onSendAppMessage: ((text: string) => Promise<void>) | undefined;
   onAppFullscreenChange: (rowId: string, fullscreen: boolean) => void;
   onRunShellCommand: ((command: string) => void) | undefined;
+  focusedTerminalRun: FocusedTerminalRun | null;
   findActive: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;
   displayThreadKey?: string;

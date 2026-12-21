@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./commandMarks": {
+      "types": "./src/commandMarks.ts",
+      "import": "./src/commandMarks.ts"
+    },
     "./core": {
       "types": "./src/core.ts",
       "import": "./src/core.ts"

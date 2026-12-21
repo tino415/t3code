@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
+import { PlayIcon, SquareTerminalIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { toHtml } from "hast-util-to-html";
 import React, { use, useEffect, useState, type ReactNode } from "react";
 
@@ -13,6 +13,7 @@ import {
 import { LRUCache } from "../../lib/lruCache";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 import { cn } from "../../lib/utils";
+import type { FocusedTerminalRun } from "../../lib/terminalFocus";
 import {
   hasSpecificPierreIconForFileName,
   syntheticFileNameForLanguageId,
@@ -136,6 +137,7 @@ export function MarkdownCodeBlock({
   fenceTitle,
   theme,
   onRunShellCommand,
+  focusedTerminalRun = null,
   isStreaming,
   viewToggle,
   canWrap = true,
@@ -147,6 +149,7 @@ export function MarkdownCodeBlock({
   fenceTitle: string | null;
   theme: "light" | "dark";
   onRunShellCommand?: ((command: string) => void) | undefined;
+  focusedTerminalRun?: FocusedTerminalRun | null | undefined;
   isStreaming: boolean;
   viewToggle?: ReactNode;
   canWrap?: boolean;
@@ -172,6 +175,9 @@ export function MarkdownCodeBlock({
   const wrapLabel = wrapped ? gt`Disable line wrap` : gt`Wrap lines`;
   const copyLabel = copied ? gt`Copied` : gt`Copy code`;
   const command = code.trim();
+  const focusedRunLabel = focusedTerminalRun
+    ? gt`Run in ${{ terminal: focusedTerminalRun.label }}`
+    : null;
   const canRun =
     onRunShellCommand !== undefined &&
     !isStreaming &&
@@ -258,6 +264,22 @@ export function MarkdownCodeBlock({
               }
             >
               <PlayIcon className="size-3" />
+            </SharedTooltipTrigger>
+          ) : null}
+          {canRun && focusedRunLabel !== null ? (
+            <SharedTooltipTrigger
+              label={focusedRunLabel}
+              render={
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  onClick={() => focusedTerminalRun?.run(command)}
+                  aria-label={focusedRunLabel}
+                />
+              }
+            >
+              <SquareTerminalIcon className="size-3" />
             </SharedTooltipTrigger>
           ) : null}
           {viewToggle}

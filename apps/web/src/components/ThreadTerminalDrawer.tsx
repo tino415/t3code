@@ -75,9 +75,11 @@ import { isTerminalUrl, resolveTerminalLinkTarget } from "@t3tools/terminal-ghos
 import {
   isDiffToggleShortcut,
   isTerminalClearShortcut,
+  isTerminalAddSelectionToChatShortcut,
   isTerminalFindShortcut,
   isTerminalNewShortcut,
   isTerminalCycleShortcut,
+  isTerminalSelectLastOutputShortcut,
   isTerminalSplitShortcut,
   isTerminalSplitVerticalShortcut,
   isTerminalToggleShortcut,
@@ -117,7 +119,9 @@ import {
   consumePendingTerminalFocus,
   focusTerminal,
   focusTerminalViewport,
+  noteTerminalChosen,
   registerTerminalFocusTarget,
+  takePendingTerminalCommandMark,
 } from "../lib/terminalFocus";
 import {
   resolveTerminalFontPreference,
@@ -443,6 +447,7 @@ export type TerminalContextMenuAction =
   | "add-to-chat"
   | "copy"
   | "paste"
+  | "select-last-output"
   | "select-all"
   | "scroll-to-bottom";
 
@@ -466,12 +471,18 @@ function terminalContextMenuItems(
   m: M,
   options: {
     hasSelection: boolean;
+    hasLastOutput: boolean;
     canAddToChat?: boolean;
     readOnly?: boolean;
   },
 ): ContextMenuItem<TerminalContextMenuAction>[] {
   const { hasSelection, canAddToChat = true } = options;
   return [
+    {
+      id: "select-last-output",
+      label: m(msg("Select last output")),
+      ...(options.hasLastOutput ? {} : { disabled: true }),
+    },
     ...terminalSelectionMenuItems(m, { canAddToChat }).map((item) => ({
       ...item,
       disabled: !hasSelection,
@@ -684,6 +695,9 @@ function TerminalSessionViewport({
     onAddTerminalContext?.(selection);
   });
   const canAddSelectionToChat = useEffectEvent(() => onAddTerminalContext !== undefined);
+  const takePendingCommandMark = useEffectEvent(() =>
+    takePendingTerminalCommandMark(threadRef, terminalId),
+  );
   const readTerminalLabel = useEffectEvent(() => terminalLabel);
   const terminalFontFamily = useClientSettings((settings) =>
     resolveTerminalFontPreference({
@@ -865,6 +879,7 @@ function TerminalSessionViewport({
         writeTerminalOutputUpdate(terminal, initialOutput);
       }
       outputCursorRef.current = initialOutput.cursor;
+      if (takePendingCommandMark()) terminal.markCommandStart();
       if (latestSession.error !== null)
         writeSystemMessage(terminal, readMessages()(latestSession.error));
       synchronizedStatusRef.current = null;
@@ -1016,6 +1031,7 @@ function TerminalSessionViewport({
           clicked = await localApi.contextMenu.show(
             terminalContextMenuItems(readMessages(), {
               hasSelection: selectionAction !== null,
+              hasLastOutput: terminalRef.current.lastCommandOutputRange() !== null,
               canAddToChat: canAddSelectionToChat(),
               readOnly: !hasTerminalWriteAccess(),
             }),
@@ -1045,6 +1061,10 @@ function TerminalSessionViewport({
             return;
           case "paste":
             await pasteFromClipboard(requestId);
+            return;
+          case "select-last-output":
+            terminalRef.current?.selectLastCommandOutput();
+            focusIfCurrent(requestId);
             return;
           case "select-all":
             terminalRef.current?.selectAll();
@@ -1225,6 +1245,25 @@ function TerminalSessionViewport({
         ) {
           return false;
         }
+        if (isTerminalSelectLastOutputShortcut(event, currentKeybindings, options)) {
+          event.preventDefault();
+          event.stopPropagation();
+          terminalRef.current?.selectLastCommandOutput();
+          return false;
+        }
+        const selectionAction = isTerminalAddSelectionToChatShortcut(
+          event,
+          currentKeybindings,
+          options,
+        )
+          ? readSelectionAction()
+          : null;
+        if (selectionAction && canAddSelectionToChat()) {
+          event.preventDefault();
+          event.stopPropagation();
+          addSelectionToChat(selectionAction.clipboardText);
+          return false;
+        }
 
         const activeTerminal = terminalRef.current;
         const navigationData = activeTerminal
@@ -1338,6 +1377,7 @@ function TerminalSessionViewport({
       }
 
       function handleData(data: string): void {
+        if (data.includes("\r") && hasTerminalWriteAccess()) terminal.markCommandStart();
         void sendTerminalInput(data, readMessages()(msg("Terminal write failed")));
       }
 
@@ -1436,9 +1476,20 @@ function TerminalSessionViewport({
       terminalId,
       element: mount,
       focus,
+      markCommandStart: () => {
+        const terminal = terminalRef.current;
+        terminal?.markCommandStart();
+        return terminal !== null;
+      },
     });
+    // Programmatic focus (a Run, a thread switch) is not the user choosing this terminal.
+    const noteChosen = () => noteTerminalChosen(threadRef, terminalId);
+    mount.addEventListener("pointerdown", noteChosen, true);
+    mount.addEventListener("keydown", noteChosen, true);
     return () => {
       unregister();
+      mount.removeEventListener("pointerdown", noteChosen, true);
+      mount.removeEventListener("keydown", noteChosen, true);
       containerRef.current = null;
     };
   };

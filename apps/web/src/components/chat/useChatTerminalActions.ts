@@ -37,6 +37,8 @@ import { resolveDiscoveredServerUrl } from "../../browser/browserTargetResolver"
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { cycleThreadTerminal } from "../../lib/cycleThreadTerminal";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { revealThreadTerminal } from "../../lib/revealThreadTerminal";
+import { readRightPanelSheetLayout } from "~/hooks/useRightPanelSheetLayout";
 import { confirmTerminalClose } from "../../lib/terminalCloseConfirm";
 import { findReusableProjectScriptTerminal } from "../../lib/projectScriptTerminal";
 import { closingTerminalIds } from "../terminal/closingTerminals";
@@ -45,6 +47,9 @@ import {
   focusActiveDrawerTerminal,
   focusActivePanelTerminal,
   focusTerminal,
+  markTerminalCommandStart,
+  type FocusedTerminalRun,
+  useLastFocusedTerminalId,
 } from "../../lib/terminalFocus";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
 import {
@@ -284,6 +289,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       return;
     }
 
+    await markTerminalCommandStart(activeThreadRef, targetTerminalId);
     const writeResult = await terminalActions.writeToTerminal(
       targetTerminalId,
       options?.shellHistory === "preserve"
@@ -334,6 +340,58 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     );
   };
   const runShellCommandStable = useStableCallback(runShellCommand);
+
+  // Run skips a busy or panel-owned terminal, so a remote shell there gets its own button.
+  const lastFocusedTerminalId = useLastFocusedTerminalId(activeThreadRef);
+  const focusedRunTerminalId =
+    lastFocusedTerminalId !== null &&
+    activeServerOrderedTerminalIds.includes(lastFocusedTerminalId) &&
+    (runningTerminalIds.includes(lastFocusedTerminalId) ||
+      panelTerminalIds.has(lastFocusedTerminalId))
+      ? lastFocusedTerminalId
+      : null;
+  const runShellCommandInFocusedTerminal = async (command: string) => {
+    if (
+      !activeThreadRef ||
+      !activeThreadId ||
+      focusedRunTerminalId === null ||
+      !hasTerminalWriteAccess()
+    ) {
+      return;
+    }
+    const terminalId = focusedRunTerminalId;
+    revealThreadTerminal(activeThreadRef, terminalId, {
+      sheetLayout: readRightPanelSheetLayout(view),
+    });
+    await markTerminalCommandStart(activeThreadRef, terminalId);
+    const reportFailure = (error?: unknown) =>
+      setThreadError(
+        activeThreadId,
+        thrownErrorMessage(error, m) ?? m(msg("Failed to run the command in the terminal.")),
+      );
+    const writeResult = await terminalActions.writeToTerminal(
+      terminalId,
+      `${command}\r`,
+      reportFailure,
+    );
+    if (writeResult?._tag !== "Failure" || isAtomCommandInterrupted(writeResult)) return;
+    reportFailure(squashAtomCommandFailure(writeResult));
+  };
+  const runShellCommandInFocusedTerminalStable = useStableCallback(
+    runShellCommandInFocusedTerminal,
+  );
+  const focusedRunTerminalLabel =
+    focusedRunTerminalId === null
+      ? null
+      : (activeTerminalLabelsById.get(focusedRunTerminalId) ??
+        getTerminalLabel(focusedRunTerminalId, m));
+  const focusedTerminalRun: FocusedTerminalRun | null =
+    focusedRunTerminalLabel === null
+      ? null
+      : {
+          label: focusedRunTerminalLabel,
+          run: (command) => void runShellCommandInFocusedTerminalStable(command),
+        };
   const addTerminalSurface = () => {
     if (!activeThreadRef) return;
     const launched = terminalActions.launchTerminal({
@@ -466,6 +524,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     addTerminalSurfaceStable,
     closePanelTerminalStable,
     createNewTerminalStable,
+    focusedTerminalRun,
     lastInvokedScriptByProjectId,
     requestClosePanelTerminalStable,
     requestCloseTerminalStable,
