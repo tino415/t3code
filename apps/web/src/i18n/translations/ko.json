@@ -12431,5 +12431,11 @@
   "1ec996b8b2daa754": "This link cannot be opened",
   "71fbee7a34620223": "Show link hints",
   "4c9f2042de09d346": "Search links in current thread",
-  "173c7c8fa7a6a1ed": "Link search is unavailable on this server."
+  "173c7c8fa7a6a1ed": "Link search is unavailable on this server.",
+  "347b02701ff95717": "Esc 키",
+  "5d369496caeb8965": "Tab 키",
+  "c9ec5fd8308c90b9": "왼쪽 화살표",
+  "d21039b9621be7a7": "위쪽 화살표",
+  "91ebbb425ed98892": "아래쪽 화살표",
+  "4bbd443acbc27a55": "오른쪽 화살표"
 }
