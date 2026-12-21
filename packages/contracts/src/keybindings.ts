@@ -92,6 +92,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "commandPalette.toggle",
   "commandPalette.next",
   "commandPalette.previous",
+  "commandPalette.threads",
   "filePicker.toggle",
   "projectSearch.toggle",
   "usage.open",

@@ -605,6 +605,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "commandPalette.toggle": msg("Command Palette: Toggle"),
   "commandPalette.next": msg("Command Palette: Next"),
   "commandPalette.previous": msg("Command Palette: Previous"),
+  "commandPalette.threads": msg("Command Palette: Threads"),
   "filePicker.toggle": msg("File Picker: Toggle"),
   "projectSearch.toggle": msg("Project Search: Toggle"),
   "usage.open": msg("Usage: Toggle"),
