@@ -17,6 +17,11 @@ then copy. Cmd+A on macOS and Ctrl+Shift+A elsewhere select the same output.
 Ctrl+A still moves to the beginning of shell input on Windows and Linux.
 Jump to latest in the context menu returns to the current output.
 
+In a phone browser, a key bar below the terminal gives Esc, Tab, Ctrl, Alt and
+the arrow keys while the on-screen keyboard is open. Tap Ctrl or Alt, then the
+next key you type or tap gets that modifier; Ctrl then V pastes the phone's
+clipboard.
+
 ## Run an agent's shell block
 
 A shell code block in an agent reply has a Run button, which types the block into an

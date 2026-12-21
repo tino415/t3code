@@ -14,6 +14,10 @@ import {
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
 import {
+  resolveModifiedTerminalInput,
+  type PendingModifier,
+} from "@t3tools/client-runtime/terminal-input";
+import {
   Plus,
   Square,
   SquareSplitHorizontal,
@@ -85,6 +89,8 @@ import {
 import { readLocalApi } from "~/localApi";
 import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
 import { useClientSettings } from "../hooks/useSettings";
+import { useSoftwareKeyboardOpen } from "../hooks/useSoftwareKeyboardOpen";
+import { TerminalKeyBar } from "./TerminalKeyBar";
 import { getFileMetadataQueryAtom } from "../hooks/useFileMetadata";
 import { FileMetadataThreadContext } from "../hooks/FileMetadataThreadProvider";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -652,6 +658,15 @@ function TerminalSessionViewport({
       input: { threadId, terminalId, data },
     }),
   );
+  const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
+  const [hasFocus, setHasFocus] = useState(false);
+  const [armedModifier, setArmedModifier] = useState<PendingModifier | null>(null);
+  const showKeyBar = isSoftwareKeyboardOpen && hasFocus && canOperateTerminal;
+  const activeModifier = showKeyBar ? armedModifier : null;
+  const takeActiveModifier = useEffectEvent(() => {
+    if (activeModifier !== null) setArmedModifier(null);
+    return activeModifier;
+  });
   const resizeTerminal = useEffectEvent((cols: number, rows: number) => {
     if (writableSessionGeneration(readTerminalSession(), hasTerminalWriteAccess()) === null) {
       return;
@@ -741,6 +756,7 @@ function TerminalSessionViewport({
         theme: terminalThemeFromApp(mount),
         font: terminalFontOptions(setupFont.family, setupFont.size),
         onData: (data) => handleData(data),
+        onTyped: (typed) => handleTyped(typed),
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
         onSelectionChange: () => handleSelectionChange(),
         beforeKey: (event) => handleBeforeKey(event),
@@ -1129,6 +1145,22 @@ function TerminalSessionViewport({
         })();
       }
 
+      function handleTyped(typed: string): void {
+        const modifier = takeActiveModifier();
+        if (modifier === null) {
+          handleData(typed);
+          return;
+        }
+        // The key bar has no cmd key, so ctrl+v pastes the phone clipboard on every host.
+        const resolved = resolveModifiedTerminalInput({
+          data: typed,
+          modifier,
+          hostPlatform: "unknown",
+        });
+        if (resolved.kind === "paste") void pasteFromClipboard(selectionActionRequestIdRef.current);
+        else handleData(resolved.data);
+      }
+
       function handleData(data: string): void {
         if (!hasTerminalWriteAccess()) return;
         if (data.includes("\r")) terminal.markCommandStart();
@@ -1263,10 +1295,32 @@ function TerminalSessionViewport({
   };
   return (
     <div
-      ref={attachContainer}
-      tabIndex={-1}
-      className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-    />
+      className="flex h-full w-full flex-col"
+      onFocus={() => setHasFocus(true)}
+      onBlur={(event) => setHasFocus(event.currentTarget.contains(event.relatedTarget))}
+    >
+      <div
+        ref={attachContainer}
+        tabIndex={-1}
+        className="relative min-h-0 w-full flex-1 overflow-hidden bg-(--terminal-background)"
+      />
+      {showKeyBar ? (
+        <TerminalKeyBar
+          armedModifier={armedModifier}
+          onToggleModifier={(modifier) =>
+            setArmedModifier((current) => (current === modifier ? null : modifier))
+          }
+          onPressKey={(press) => {
+            setArmedModifier(null);
+            terminalRef.current?.pressKey({
+              ...press,
+              ctrlKey: armedModifier === "ctrl",
+              altKey: armedModifier === "meta",
+            });
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 
