@@ -11102,6 +11102,19 @@
   "d59f43c16eeb635a": "Genehmigung des App-Zugriffs",
   "bc19acf16bc1916c": "Anfrage für App-Zugriff",
   "b7419ed1c775db7e": "Der Anbieterprozess ist beendet. Unterbrich den Lauf oder starte ihn neu, um zu antworten.",
+  "7ed6e62413a8a3e3": "T3 Code asked",
+  "f038cc95f012ea40": "(picked)",
+  "3925b4862bc9cf24": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "You answered",
+        "other": ["You answered ", ["count"], " questions"]
+      }
+    ]
+  ],
+  "57b7ff84464f35f3": "Not answered",
   "d7dd8bda8962c48f": "Eingefügter Text",
   "799ec087e40f686e": "Datei",
   "070389481f9e36c9": "Anhang wird gesendet",

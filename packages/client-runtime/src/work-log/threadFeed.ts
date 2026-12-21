@@ -1565,7 +1565,9 @@ function feedEntryToTurnFoldReplyEntries(entry: ThreadFeedEntry): TurnFoldReplyE
     return entry.activities.map((activity) =>
       activity.workEntry.questionAnswer !== undefined
         ? { kind: "question-answer" }
-        : turnItemFoldReplyEntry(activity.projectedItem.item),
+        : activity.projectedItem.item.type === "user_input_request"
+          ? { kind: "interactive-pause" }
+          : turnItemFoldReplyEntry(activity.projectedItem.item),
     );
   }
   return [turnItemFoldReplyEntry(undefined)];

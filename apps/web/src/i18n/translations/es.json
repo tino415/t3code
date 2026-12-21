@@ -10959,6 +10959,19 @@
   "d59f43c16eeb635a": "Aprobación de acceso de app",
   "bc19acf16bc1916c": "Solicitud de acceso de app",
   "b7419ed1c775db7e": "El proceso del proveedor ya no existe. Interrumpe o reinicia la ejecución para responder.",
+  "7ed6e62413a8a3e3": "T3 Code asked",
+  "f038cc95f012ea40": "(picked)",
+  "3925b4862bc9cf24": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "You answered",
+        "other": ["You answered ", ["count"], " questions"]
+      }
+    ]
+  ],
+  "57b7ff84464f35f3": "Not answered",
   "d7dd8bda8962c48f": "Texto pegado",
   "799ec087e40f686e": "Archivo",
   "070389481f9e36c9": "Enviando adjunto",

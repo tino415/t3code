@@ -571,16 +571,16 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             claudeResumeCompactionAge(item.questionAnswer) !== null
           )
             continue;
-          // The web card shows only the stored question text, and its translated label for an
-          // empty optional choice, which older clients do not send.
+          // The web shows the stored question texts in one bubble, then the answers in another, with
+          // a translated label for an empty optional choice, which older clients do not send.
           const questionTextById = item.questionAnswer.questionTextById;
-          const segments = questionAnswerEntries(item.questionAnswer, item.questions).flatMap(
-            (entry) =>
-              [
-                questionTextById?.[entry.id],
-                entry.noneSelected ? (input.noneSelectedLabel ?? "None selected") : entry.text,
-              ].filter((text): text is string => Boolean(text)),
-          );
+          const entries = questionAnswerEntries(item.questionAnswer, item.questions);
+          const segments = [
+            ...entries.map((entry) => questionTextById?.[entry.id]),
+            ...entries.map((entry) =>
+              entry.noneSelected ? (input.noneSelectedLabel ?? "None selected") : entry.text,
+            ),
+          ].filter((text): text is string => Boolean(text));
           answeredCards.set(payload.position, {
             ...documentFor(decoded, 0),
             segments,

@@ -1,8 +1,18 @@
+import {
+  type OrchestrationV2TurnItem,
+  RuntimeRequestId,
+  type UserInputAttachmentAnswerPayload,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { getQuestionAnswerText } from "@t3tools/shared/questionAnswers";
 
-import { getQuestionAnswerHistory } from "./userInput.js";
+import {
+  answeredQuestionEntries,
+  getQuestionAnswerHistory,
+  isAnsweredQuestion,
+  pickedOptionValues,
+} from "./userInput.js";
 
 // agy's ask_question submits 1-based option values that differ from the labels shown.
 const numberedQuestion = {
@@ -65,11 +75,102 @@ describe("answers with attached files", () => {
     expect(text(imgLine, [img])).toBe("");
   });
 
+  it("still marks the option picked beside an attached file", () => {
+    const answer = {
+      requestId: RuntimeRequestId.make("r"),
+      answers: { q1: `2\n\n${imgLine}` },
+      attachmentsByQuestionId: { q1: [img] },
+    };
+    expect(pickedOptionValues(numberedQuestion, answer)).toEqual(["2"]);
+  });
+
   it("keeps text the user typed that only looks like a path line", () => {
     expect(text(imgLine, [])).toBe(imgLine);
     // Answers by message carry no appended paths, so a typed line naming the attachment stays.
     const typed = 'Attached image "screen.png": "/tmp/original.png"';
     expect(text(typed, [img])).toBe(typed);
     expect(text(`My note\n${imgLine}`, [img])).toBe(`My note\n${imgLine}`);
+  });
+});
+
+describe("answered questions", () => {
+  const requestId = RuntimeRequestId.make("question");
+  const file = {
+    type: "file" as const,
+    id: "f1",
+    name: "notes.txt",
+    mimeType: "text/plain",
+    sizeBytes: 4,
+  };
+  const question = (questionAnswer?: UserInputAttachmentAnswerPayload) =>
+    ({
+      type: "user_input_request",
+      questions: [],
+      ...(questionAnswer ? { questionAnswer } : {}),
+    }) as unknown as OrchestrationV2TurnItem;
+
+  it("picks a bubble only when something was answered", () => {
+    expect(isAnsweredQuestion(undefined)).toBe(false);
+    expect(isAnsweredQuestion(question())).toBe(false);
+    expect(
+      isAnsweredQuestion(question({ requestId, answers: {}, attachmentsByQuestionId: {} })),
+    ).toBe(false);
+    expect(
+      isAnsweredQuestion(
+        question({ requestId, answers: { a: "Blue" }, attachmentsByQuestionId: {} }),
+      ),
+    ).toBe(true);
+    expect(
+      isAnsweredQuestion(
+        question({ requestId, answers: {}, attachmentsByQuestionId: { a: [file] } }),
+      ),
+    ).toBe(true);
+  });
+
+  it("pairs each question with its own answer and skips unanswered ones", () => {
+    const entries = answeredQuestionEntries(
+      {
+        requestId,
+        questionTextById: { store: "Which store?", keys: "Keep keys?", skipped: "Anything else?" },
+        answers: { store: "Postgres", keys: ["No", "drop them"] },
+        attachmentsByQuestionId: { skipped: [] },
+      },
+      undefined,
+    );
+    expect(entries.map((entry) => [entry.question, entry.text])).toEqual([
+      ["Which store?", "Postgres"],
+      ["Keep keys?", "No, drop them"],
+    ]);
+  });
+
+  it("keeps an attachment-only answer", () => {
+    const entries = answeredQuestionEntries(
+      {
+        requestId,
+        questionTextById: { doc: "Send the doc" },
+        answers: {},
+        attachmentsByQuestionId: { doc: [file] },
+      },
+      undefined,
+    );
+    expect(entries).toMatchObject([{ text: "", attachments: [{ name: "notes.txt" }] }]);
+  });
+
+  it("finds the option values an answer picked", () => {
+    const options = [
+      { label: "Postgres", description: "Relational", value: "pg" },
+      { label: "SQLite", description: "Embedded" },
+    ];
+    const single = { id: "store", header: "Store", question: "Which store?", options };
+    const multi = { ...single, id: "extras", multiSelect: true };
+    const answer = {
+      requestId,
+      answers: { store: "pg", extras: ["SQLite", "pg"], free: "Mongo" },
+      attachmentsByQuestionId: {},
+    };
+    expect(pickedOptionValues(single, answer)).toEqual(["pg"]);
+    expect(pickedOptionValues(multi, answer)).toEqual(["pg", "SQLite"]);
+    expect(pickedOptionValues({ ...single, id: "free" }, answer)).toEqual([]);
+    expect(pickedOptionValues(single, undefined)).toEqual([]);
   });
 });

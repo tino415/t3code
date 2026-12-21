@@ -35,11 +35,12 @@ import {
   type MessagesTimelineRow,
   workEntryDisplayLabel,
   workEntryIsVisibleInGroup,
+  questionOf,
 } from "./MessagesTimeline.logic";
 
 describe("deriveMessagesTimelineRows", () => {
   it.each(["waiting"] as const)(
-    "groups approval and user-input requests with commands without expanding them when %s",
+    "groups approval requests with commands without expanding them, and keeps user-input requests apart, when %s",
     (status) => {
       const fixture = makeStreamingTimelineFixture();
       const source = fixture.visibleTurnItems[0]!;
@@ -111,7 +112,11 @@ describe("deriveMessagesTimelineRows", () => {
       const expanded = expandedRows.find((row) => row.kind === "work" && row.isExpandedToolGroup);
       expect(
         expanded?.kind === "work" && expanded.groupedEntries.map((entry) => entry.itemType),
-      ).toEqual(["command_execution", "approval_request", "user_input_request"]);
+      ).toEqual(["command_execution", "approval_request"]);
+      expect(rows.at(-1)).toMatchObject({
+        kind: "work",
+        groupedEntries: [expect.objectContaining({ itemType: "user_input_request" })],
+      });
       expect(rows.some((row) => row.kind === "event")).toBe(false);
       expect(workRows[0]).not.toMatchObject({ expanded: true });
       expect(workRows[0]).not.toMatchObject({ isExpandedToolGroup: true });
@@ -146,6 +151,33 @@ describe("deriveMessagesTimelineRows", () => {
         supportsConversationRollback: false,
       });
       expect(approvalOnlyRows.some((row) => row.kind === "thinking")).toBe(false);
+      const rowsWithPendingQuestions = (
+        timelineEntries: ReadonlyArray<TimelineEntry>,
+        pendingUserInputRequestIds: ReadonlySet<RuntimeRequestId>,
+      ) =>
+        deriveMessagesTimelineRows({
+          timelineEntries,
+          pendingUserInputRequestIds,
+          isWorking: status === "waiting",
+          runningRunId: fixture.runId,
+          activeTurnStartedAt: fixture.time(0),
+          turnDiffSummaries: [],
+          supportsConversationRollback: false,
+        });
+      const questionRows = (rows: ReadonlyArray<MessagesTimelineRow>) =>
+        rows.filter(
+          (row) =>
+            row.kind === "work" &&
+            row.groupedEntries.some((entry) => entry.itemType === "user_input_request"),
+        );
+      const questionInDialog = new Set([RuntimeRequestId.make("input-request")]);
+      expect(questionRows(rowsWithPendingQuestions(entries, questionInDialog))).toEqual([]);
+      expect(questionRows(rowsWithPendingQuestions(entries, new Set()))).toHaveLength(1);
+      expect(
+        rowsWithPendingQuestions(entries.slice(2), questionInDialog).some(
+          (row) => row.kind === "thinking",
+        ),
+      ).toBe(false);
     },
   );
 
@@ -972,7 +1004,7 @@ describe("deriveMessagesTimelineRows", () => {
     ]);
   });
 
-  it("keeps answered questions in their own row outside tool groups and turn folds", () => {
+  it("keeps questions, answered or waiting, in their own row outside tool groups and turn folds", () => {
     const threadId = ThreadId.make("answered-question-thread");
     const runId = RunId.make("answered-question-run");
     const requestId = RuntimeRequestId.make("scope-question");
@@ -999,7 +1031,7 @@ describe("deriveMessagesTimelineRows", () => {
       type: "command_execution" as const,
       input: `cat ${id}`,
     });
-    const items = (settled: boolean) =>
+    const items = (settled: boolean, answered: boolean) =>
       [
         {
           ...base("prompt", 0, 0),
@@ -1011,29 +1043,52 @@ describe("deriveMessagesTimelineRows", () => {
           createdBy: "user" as const,
           creationSource: "web" as const,
         },
-        command("before", 1, 1),
         {
-          ...base("question", 2, 2),
-          type: "user_input_request" as const,
-          requestId,
-          questions: [],
-          questionAnswer: {
-            requestId,
-            questionTextById: { scope: "Which repository?" },
-            answers: { scope: "The private one" },
-            attachmentsByQuestionId: {},
-          },
+          ...base("checking", 1, 1),
+          type: "assistant_message" as const,
+          messageId: MessageId.make("checking"),
+          text: "Checking the repositories.",
+          streaming: false,
         },
-        command("after", 3, 3),
+        command("before", 2, 1),
+        {
+          ...base("preface", 3, 2),
+          type: "assistant_message" as const,
+          messageId: MessageId.make("preface"),
+          text: "The private one holds the fixtures.",
+          streaming: false,
+        },
+        answered
+          ? {
+              ...base("question", 4, 2),
+              type: "user_input_request" as const,
+              requestId,
+              questions: [],
+              questionAnswer: {
+                requestId,
+                questionTextById: { scope: "Which repository?" },
+                answers: { scope: "The private one" },
+                attachmentsByQuestionId: {},
+              },
+            }
+          : {
+              ...base("question", 4, 2),
+              status: "waiting" as const,
+              completedAt: null,
+              type: "user_input_request" as const,
+              requestId,
+              questions: [],
+            },
+        command("after", 5, 3),
         settled
           ? {
-              ...base("answer", 4, 5),
+              ...base("answer", 6, 5),
               type: "assistant_message" as const,
               messageId: MessageId.make("answer"),
               text: "Done",
               streaming: false,
             }
-          : { ...command("running", 4, 4), status: "running" as const, completedAt: null },
+          : { ...command("running", 6, 4), status: "running" as const, completedAt: null },
       ].map((item, position) => ({
         position,
         visibility: "local" as const,
@@ -1041,10 +1096,10 @@ describe("deriveMessagesTimelineRows", () => {
         sourceItemId: item.id,
         item,
       }));
-    const rows = (settled: boolean, expandedRunIds?: ReadonlySet<RunId>) =>
+    const rows = (settled: boolean, expandedRunIds?: ReadonlySet<RunId>, answered = true) =>
       deriveMessagesTimelineRows({
         timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
-          visibleTurnItems: items(settled),
+          visibleTurnItems: items(settled, answered),
           optimisticMessages: [],
         }),
         latestRun: {
@@ -1071,22 +1126,36 @@ describe("deriveMessagesTimelineRows", () => {
               : row.kind,
       );
 
-    expect(shape(rows(true))).toEqual(["user:prompt", "fold", "work:question", "assistant:answer"]);
+    const folded = [
+      "user:prompt",
+      "fold",
+      "assistant:preface",
+      "work:question",
+      "assistant:answer",
+    ];
+    const working = [
+      "user:prompt",
+      "working",
+      "assistant:checking",
+      "work:before",
+      "assistant:preface",
+      "work:question",
+      "work-live:after + running",
+    ];
+    expect(shape(rows(true))).toEqual(folded);
     expect(shape(rows(true, new Set([runId])))).toEqual([
       "user:prompt",
       "fold",
+      "assistant:checking",
       "work:before",
+      "assistant:preface",
       "work:question",
       "work:after",
       "assistant:answer",
     ]);
-    expect(shape(rows(false))).toEqual([
-      "user:prompt",
-      "working",
-      "work:before",
-      "work:question",
-      "work-live:after + running",
-    ]);
+    expect(shape(rows(false))).toEqual(working);
+    expect(shape(rows(true, undefined, false))).toEqual(folded);
+    expect(shape(rows(false, undefined, false))).toEqual(working);
   });
 
   it("shows images the agent viewed outside their collapsed tool group", () => {
@@ -1192,7 +1261,7 @@ describe("deriveMessagesTimelineRows", () => {
     };
     const paths = ["/repo/docs/sidebar.png", "/repo/docs/topbar.png"];
 
-    expect(viewedImages(false)).toEqual([{ after: "work-live", paths }]);
+    expect(viewedImages(false)).toEqual([{ after: "work-toggle", paths }]);
     // A settled turn's fold keeps hiding its work, images included, until it is opened.
     expect(viewedImages(true)).toEqual([]);
     expect(viewedImages(true, new Set([runId]))).toEqual([{ after: "work-toggle", paths }]);
@@ -4229,4 +4298,17 @@ describe("deferredTurn anchors under toolCallVisibility", () => {
       expect(legacyCollapsed.some((row) => row.kind === "turn-fold")).toBe(false);
     },
   );
+});
+
+describe("questionOf", () => {
+  const entry = (itemType: string) =>
+    ({ id: itemType, itemType }) as unknown as Parameters<typeof questionOf>[0][number];
+
+  it("returns the entry only for a single question", () => {
+    const question = entry("user_input_request");
+    expect(questionOf([question])).toBe(question);
+    expect(questionOf([entry("command_execution")])).toBeNull();
+    expect(questionOf([question, entry("command_execution")])).toBeNull();
+    expect(questionOf([])).toBeNull();
+  });
 });
