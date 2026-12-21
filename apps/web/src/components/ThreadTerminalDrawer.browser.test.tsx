@@ -10,6 +10,7 @@ import type { GhosttyTerminalSurfaceOptions } from "~/terminal/ghostty/surface";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 
@@ -17,28 +18,39 @@ const fixture = vi.hoisted(() => ({
   statusByThreadId: new Map<string, "running" | "exited">(),
   pendingSurfaces: [] as Array<() => void>,
   surfaceOptions: [] as GhosttyTerminalSurfaceOptions[],
+  surfaceInputs: [] as HTMLTextAreaElement[],
+  writes: [] as string[],
+  softwareKeyboardOpen: false,
   metadata: new Map<
     string,
     Atom.Writable<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>
   >(),
 }));
 
-// Every surface method is a no-op; `then` stays undefined so awaiting the surface resolves to it.
-const fakeSurface: object = new Proxy(
-  { input: document.createElement("textarea") },
-  {
-    get: (target, key) =>
-      key === "then" ? undefined : key in target ? Reflect.get(target, key) : () => undefined,
-  },
-);
+// Every other surface method is a no-op; `then` stays undefined so awaiting the surface resolves to it.
+function fakeSurface(mount: HTMLElement): object {
+  const input = document.createElement("textarea");
+  mount.append(input);
+  fixture.surfaceInputs.push(input);
+  return new Proxy(
+    { input },
+    {
+      get: (target, key) =>
+        key === "then" ? undefined : key in target ? Reflect.get(target, key) : () => undefined,
+    },
+  );
+}
 vi.mock("~/terminal/ghostty/surface", () => ({
   GhosttyTerminalSurface: {
-    create: (_mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) =>
+    create: (mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) =>
       new Promise((resolve) => {
         fixture.surfaceOptions.push(options);
-        fixture.pendingSurfaces.push(() => resolve(fakeSurface));
+        fixture.pendingSurfaces.push(() => resolve(fakeSurface(mount)));
       }),
   },
+}));
+vi.mock("../hooks/useSoftwareKeyboardOpen", () => ({
+  useSoftwareKeyboardOpen: () => fixture.softwareKeyboardOpen,
 }));
 vi.mock("../state/terminalSessions", async () => {
   const Atom = await import("effect/reactivity/Atom");
@@ -61,7 +73,10 @@ vi.mock("../state/session", () => ({
   readEnvironmentScope: () => true,
 }));
 vi.mock("../state/use-atom-command", () => ({
-  useAtomCommand: () => async () => ({ _tag: "Success" }),
+  useAtomCommand: () => async (command: { input: { data?: string } }) => {
+    if (command.input.data !== undefined) fixture.writes.push(command.input.data);
+    return { _tag: "Success" };
+  },
 }));
 // The commands are replaced above; importing their runtime would connect a client.
 vi.mock("../state/server", async () => {
@@ -149,9 +164,54 @@ function setup() {
   ]);
   fixture.pendingSurfaces = [];
   fixture.surfaceOptions = [];
+  fixture.surfaceInputs = [];
+  fixture.writes = [];
+  fixture.softwareKeyboardOpen = false;
   fixture.metadata.clear();
   return { original, other };
 }
+
+async function renderFocusedTerminal(softwareKeyboardOpen: boolean) {
+  const { other: threadRef } = setup();
+  fixture.softwareKeyboardOpen = softwareKeyboardOpen;
+  await using stack = new AsyncDisposableStack();
+  const screen = stack.use(
+    await render(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />),
+  );
+  await act(async () => {
+    fixture.pendingSurfaces.shift()?.();
+  });
+  await act(() => fixture.surfaceInputs.at(-1)!.focus());
+  const surface = () => fixture.surfaceOptions.at(-1)!;
+  const type = (data: string) => act(() => surface().onTyped!(data));
+  const reply = (data: string) => act(() => surface().onData(data));
+  stack.move();
+  return { screen, type, reply };
+}
+
+it("applies a modifier tapped on the key bar to the next typed key only, once", async () => {
+  const { screen, type, reply } = await renderFocusedTerminal(true);
+  await using _screen = screen;
+  const ctrl = screen.getByRole("button", { name: "ctrl" });
+
+  await userEvent.click(ctrl);
+  await expect.element(ctrl).toHaveAttribute("aria-pressed", "true");
+  await reply("\u001b[0n");
+  await expect.element(ctrl).toHaveAttribute("aria-pressed", "true");
+  await type("c");
+  await expect.element(ctrl).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(ctrl);
+  await userEvent.click(ctrl);
+  await type("c");
+
+  expect(fixture.writes).toEqual(["\u001b[0n", "\u0003", "c"]);
+});
+
+it("shows no key bar while the on-screen keyboard is closed", async () => {
+  const { screen } = await renderFocusedTerminal(false);
+  await using _screen = screen;
+  await expect.element(screen.getByRole("button", { name: "ctrl" })).not.toBeInTheDocument();
+});
 
 it("closes an exited terminal on its own thread after navigating to one reusing its ID", async () => {
   const { original, other } = setup();
