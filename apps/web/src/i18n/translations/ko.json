@@ -22723,5 +22723,8 @@
   "1ec996b8b2daa754": "This link cannot be opened",
   "71fbee7a34620223": "Show link hints",
   "4c9f2042de09d346": "Search links in current thread",
-  "173c7c8fa7a6a1ed": "Link search is unavailable on this server."
+  "173c7c8fa7a6a1ed": "Link search is unavailable on this server.",
+  "c25a5fddb9c2de2a": "Select last output",
+  "ac62c87f322cfce7": ["Run in ", ["terminal"]],
+  "4512416721c7c9e9": "Failed to run the command in the terminal."
 }

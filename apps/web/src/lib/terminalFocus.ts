@@ -1,10 +1,16 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { create } from "zustand";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 
 export type TerminalFocusOwner = "drawer" | "right-panel";
+
+export interface FocusedTerminalRun {
+  readonly label: string;
+  readonly run: (command: string) => void;
+}
 
 /** `doc` is the window to ask about: each thread pop-out has its own focus. */
 export function getTerminalFocusOwner(doc: Document = document): TerminalFocusOwner | null {
@@ -35,6 +41,8 @@ interface TerminalFocusTarget {
   readonly element?: HTMLElement;
   /** Returns false when the target cannot take focus yet (hidden, or no operate grant). */
   readonly focus: () => boolean;
+  /** Returns false when the viewport has no surface to mark yet. */
+  readonly markCommandStart?: () => boolean;
 }
 
 const focusTargets = new Set<TerminalFocusTarget>();
@@ -292,4 +300,81 @@ export function focusTerminalViewport(input: {
   input.mount.focus({ preventScroll: true });
   input.surface?.focus();
   return input.mount.contains(input.mount.ownerDocument.activeElement);
+}
+
+// A terminal that mounts after the run would replay the command above a mark placed on mount, so
+// the write waits for the replay. A surface that never mounts gets the write unmarked.
+const COMMAND_MARK_WAIT_MS = 2_000;
+const pendingCommandMarks = new Map<string, Set<() => void>>();
+
+function commandMarkKey(threadRef: ScopedThreadRef, terminalId: string): string {
+  return `${scopedThreadKey(threadRef)}\u0000${terminalId}`;
+}
+
+export function markTerminalCommandStart(
+  threadRef: ScopedThreadRef,
+  terminalId: string,
+): Promise<void> {
+  if (markMountedTerminal(threadRef, terminalId)) return Promise.resolve();
+  const key = commandMarkKey(threadRef, terminalId);
+  const waiters = pendingCommandMarks.get(key) ?? new Set<() => void>();
+  pendingCommandMarks.set(key, waiters);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      waiters.delete(release);
+      if (waiters.size === 0 && pendingCommandMarks.get(key) === waiters) {
+        pendingCommandMarks.delete(key);
+      }
+      resolve();
+    }, COMMAND_MARK_WAIT_MS);
+    const release = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    waiters.add(release);
+  });
+}
+
+function markMountedTerminal(threadRef: ScopedThreadRef, terminalId: string): boolean {
+  const threadKey = scopedThreadKey(threadRef);
+  let marked = false;
+  for (const target of focusTargets) {
+    if (target.terminalId === terminalId && scopedThreadKey(target.threadRef) === threadKey) {
+      marked = target.markCommandStart?.() === true || marked;
+    }
+  }
+  return marked;
+}
+
+/** For a surface that has just replayed its output: whether it should mark the cursor row now. */
+export function takePendingTerminalCommandMark(
+  threadRef: ScopedThreadRef,
+  terminalId: string,
+): boolean {
+  const key = commandMarkKey(threadRef, terminalId);
+  const waiters = pendingCommandMarks.get(key);
+  if (waiters === undefined) return false;
+  pendingCommandMarks.delete(key);
+  for (const release of waiters) release();
+  return true;
+}
+
+const useLastFocusedTerminalStore = create<{ byThreadKey: Readonly<Record<string, string>> }>(
+  () => ({ byThreadKey: {} }),
+);
+
+export function noteTerminalChosen(threadRef: ScopedThreadRef, terminalId: string): void {
+  const threadKey = scopedThreadKey(threadRef);
+  useLastFocusedTerminalStore.setState((state) =>
+    state.byThreadKey[threadKey] === terminalId
+      ? state
+      : { byThreadKey: { ...state.byThreadKey, [threadKey]: terminalId } },
+  );
+}
+
+export function useLastFocusedTerminalId(threadRef: ScopedThreadRef | null): string | null {
+  const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
+  return useLastFocusedTerminalStore((state) =>
+    threadKey === null ? null : (state.byThreadKey[threadKey] ?? null),
+  );
 }

@@ -7,8 +7,10 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import {
   focusPanelTerminalAfterClose,
   focusTerminal,
+  markTerminalCommandStart,
   registerTerminalFocusTarget,
   restoreFocusOnThreadEnter,
+  takePendingTerminalCommandMark,
 } from "./terminalFocus";
 
 const threadRef = (threadId: string) =>
@@ -122,5 +124,55 @@ describe("focusTerminal", () => {
     focusPanelTerminalAfterClose(ref, reopenedDiffId);
     expect(focus).toHaveBeenCalledTimes(1);
     unregister();
+  });
+});
+
+describe("markTerminalCommandStart", () => {
+  it("marks a mounted surface at once", async () => {
+    const ref = threadRef("mark-mounted");
+    const markCommandStart = vi.fn(() => true);
+    const unregister = registerTerminalFocusTarget({
+      threadRef: ref,
+      terminalId: "a",
+      focus: () => true,
+      markCommandStart,
+    });
+
+    await markTerminalCommandStart(ref, "a");
+
+    expect(markCommandStart).toHaveBeenCalledTimes(1);
+    expect(takePendingTerminalCommandMark(ref, "a")).toBe(false);
+    unregister();
+  });
+
+  it("holds the write until that terminal's surface has replayed its output", async () => {
+    const ref = threadRef("mark-unmounted");
+    const order: string[] = [];
+    const written = markTerminalCommandStart(ref, "a").then(() => order.push("write"));
+
+    expect(takePendingTerminalCommandMark(ref, "b")).toBe(false);
+    expect(takePendingTerminalCommandMark(threadRef("mark-other"), "a")).toBe(false);
+    await Promise.resolve();
+    expect(order).toEqual([]);
+
+    expect(takePendingTerminalCommandMark(ref, "a")).toBe(true);
+    order.push("mark");
+    await written;
+    expect(order).toEqual(["mark", "write"]);
+  });
+
+  it("writes without a mark when the surface does not replay in time", async () => {
+    vi.useFakeTimers();
+    try {
+      const ref = threadRef("mark-never-mounted");
+      const written = markTerminalCommandStart(ref, "a");
+
+      await vi.runAllTimersAsync();
+      await written;
+
+      expect(takePendingTerminalCommandMark(ref, "a")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
