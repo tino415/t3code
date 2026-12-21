@@ -8077,6 +8077,12 @@
     },
     " installieren"
   ],
+  "347b02701ff95717": "Escape",
+  "5d369496caeb8965": "Tabulator",
+  "c9ec5fd8308c90b9": "Pfeil nach links",
+  "d21039b9621be7a7": "Pfeil nach oben",
+  "91ebbb425ed98892": "Pfeil nach unten",
+  "4bbd443acbc27a55": "Pfeil nach rechts",
   "4f55be1fe16f685e": "Auf einem anderen Rechner, daher kann der Agent dieses Rechners es nicht lesen. Entferne es oder wechsle zum Senden zurück.",
   "5bbac0e5afeec779": "Aktueller Thread",
   "1f5e04895bb5ed00": ["Thread, ", ["title"]],

@@ -505,6 +505,44 @@ describe("GhosttyTerminalSurface visibility", () => {
     expect(harness.onData.mock.calls.map(([data]) => data)).toEqual(["日本"]);
   });
 
+  it("sends each composed letter on Android and starts a new word after a key bar key", async () => {
+    vi.stubGlobal("navigator", {
+      platform: "Linux armv8l",
+      userAgent: "Mozilla/5.0 (Linux; Android 15)",
+    });
+    vi.stubGlobal(
+      "KeyboardEvent",
+      class {
+        constructor(type: string, init: KeyboardEventInit) {
+          Object.assign(this, { type, repeat: false, getModifierState: () => false, ...init });
+        }
+      },
+    );
+    const harness = createHarness();
+    const surface = await harness.create();
+    surface.focus();
+    surface.write("ab");
+    harness.flushFrame();
+    const input = surface.input as unknown as { value: string; style: Record<string, string> };
+    const compose = (value: string) => {
+      input.value = value;
+      surface.input.dispatchEvent(new Event("input"));
+    };
+
+    surface.input.dispatchEvent(new Event("compositionstart"));
+    compose("he");
+    compose("hel");
+    harness.flushFrame();
+    expect(input.style.opacity).not.toBe("1");
+    surface.pressKey({ key: "ArrowLeft", code: "ArrowLeft" });
+    compose("p");
+    surface.input.dispatchEvent(Object.assign(new Event("compositionend"), { data: "p" }));
+    input.value = "x";
+    surface.input.dispatchEvent(Object.assign(new Event("input"), { isComposing: true }));
+
+    expect(harness.onData.mock.calls.map(([data]) => data)).toEqual(["he", "l", "\x1b[D", "p"]);
+  });
+
   it("copies on Ctrl+Shift+C when a non-Latin layout reports another letter on KeyC", async () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     const harness = createHarness();

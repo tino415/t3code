@@ -29,6 +29,7 @@ const fixture = vi.hoisted(() => ({
   supportsConditionalWrites: true,
   pendingSurfaces: [] as Array<() => void>,
   emitFocusInput: false,
+  softwareKeyboardOpen: false,
   typeIntoSurface: null as ((data: string) => void) | null,
   pressKey: null as ((event: KeyboardEvent) => boolean) | null,
   writes: [] as Array<{ threadId: string; data: string; expectedPid?: number }>,
@@ -124,6 +125,9 @@ vi.mock("@t3tools/terminal-ghostty/surface", () => ({
         });
       }),
   },
+}));
+vi.mock("../hooks/useSoftwareKeyboardOpen", () => ({
+  useSoftwareKeyboardOpen: () => fixture.softwareKeyboardOpen,
 }));
 vi.mock("../state/terminalSessions", async () => {
   const Atom = await import("effect/reactivity/Atom");
@@ -391,6 +395,7 @@ function setup(originalStatus: "starting" | "running" | "exited" = "exited") {
   ]);
   fixture.pendingSurfaces = [];
   fixture.emitFocusInput = false;
+  fixture.softwareKeyboardOpen = false;
   fixture.typeIntoSurface = null;
   fixture.pressKey = null;
   fixture.writes = [];
@@ -423,6 +428,57 @@ it("accepts focus reports when a terminal finishes loading while focused", async
   await vi.waitFor(() =>
     expect(fixture.writes).toContainEqual(expect.objectContaining({ data: "\u001b[I" })),
   );
+});
+
+async function renderFocusedTerminal(softwareKeyboardOpen: boolean) {
+  const { other: threadRef } = setup();
+  fixture.softwareKeyboardOpen = softwareKeyboardOpen;
+  await using stack = new AsyncDisposableStack();
+  const screen = stack.use(
+    await render(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />),
+  );
+  await act(async () => {
+    fixture.pendingSurfaces.shift()?.();
+  });
+  await act(() => fixture.surfaceMounts.at(-1)!.focus());
+  const surface = () => fixture.surfaceOptions.at(-1)!;
+  const type = (data: string) => act(() => surface().onTyped!(data));
+  const report = (data: string) => act(() => surface().onData(data));
+  stack.move();
+  return { screen, type, report };
+}
+
+it("applies a modifier tapped on the key bar to the next typed key only, once", async () => {
+  const { screen, type, report } = await renderFocusedTerminal(true);
+  await using _screen = screen;
+  const ctrl = screen.getByRole("button", { name: "ctrl" });
+
+  await userEvent.click(ctrl);
+  await expect.element(ctrl).toHaveAttribute("aria-pressed", "true");
+  await report("\u001b[I");
+  await expect.element(ctrl).toHaveAttribute("aria-pressed", "true");
+  await type("c");
+  await expect.element(ctrl).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(ctrl);
+  await userEvent.click(ctrl);
+  await type("c");
+  await userEvent.click(ctrl);
+  await type("lo");
+
+  await vi.waitFor(() =>
+    expect(fixture.writes.map((write) => write.data)).toEqual([
+      "\u001b[I",
+      "\u0003",
+      "c",
+      "\u000co",
+    ]),
+  );
+});
+
+it("shows no key bar while the on-screen keyboard is closed", async () => {
+  const { screen } = await renderFocusedTerminal(false);
+  await using _screen = screen;
+  await expect.element(screen.getByRole("button", { name: "ctrl" })).not.toBeInTheDocument();
 });
 
 it("closes an exited terminal on its own thread after navigating to one reusing its ID", async () => {

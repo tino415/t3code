@@ -8014,6 +8014,12 @@
       "v": "v"
     }
   ],
+  "347b02701ff95717": "Esc",
+  "5d369496caeb8965": "Tab",
+  "c9ec5fd8308c90b9": "Seta para a esquerda",
+  "d21039b9621be7a7": "Seta para cima",
+  "91ebbb425ed98892": "Seta para baixo",
+  "4bbd443acbc27a55": "Seta para a direita",
   "4f55be1fe16f685e": "Está em outra máquina, então o agente desta máquina não consegue lê-lo. Remova-o ou volte para enviar.",
   "5bbac0e5afeec779": "Thread atual",
   "1f5e04895bb5ed00": ["Thread, ", ["title"]],

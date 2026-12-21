@@ -16,6 +16,10 @@ import {
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
 import {
+  resolveModifiedTerminalInput,
+  type PendingModifier,
+} from "@t3tools/client-runtime/mobile-terminal-input";
+import {
   Plus,
   Square,
   SquareSplitHorizontal,
@@ -90,6 +94,8 @@ import { readLocalApi } from "~/localApi";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
 import { useClientSettings } from "../hooks/useSettings";
+import { useSoftwareKeyboardOpen } from "../hooks/useSoftwareKeyboardOpen";
+import { TerminalKeyBar } from "./TerminalKeyBar";
 import { getFileMetadataQueryAtom } from "../hooks/useFileMetadata";
 import { FileMetadataThreadContext } from "../hooks/FileMetadataThreadProvider";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -570,6 +576,16 @@ function TerminalSessionViewport({
   );
   const canOpenHostEditor = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canReadFilesystem = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
+  const [hasFocus, setHasFocus] = useState(false);
+  const [armedModifier, setArmedModifier] = useState<PendingModifier | null>(null);
+  const showKeyBar = isSoftwareKeyboardOpen && hasFocus && canOperateTerminal;
+  // A modifier left armed when the bar hides would hit the first key typed much later.
+  if (!showKeyBar && armedModifier !== null) setArmedModifier(null);
+  const takeArmedModifier = useEffectEvent(() => {
+    if (armedModifier !== null) setArmedModifier(null);
+    return armedModifier;
+  });
   // The hovered candidate's readings, longest first.
   const [hoveredLink, setHoveredLink] = useState<ReadonlyArray<string> | null>(null);
   const gt = useGT();
@@ -803,6 +819,7 @@ function TerminalSessionViewport({
         theme: terminalThemeFromApp(mount),
         font: terminalFontOptions(setupFont.family, setupFont.size),
         onData: (data) => handleData(data),
+        onTyped: (typed) => handleTyped(typed),
         onBinary: (data) =>
           void sendTerminalInput(data, readMessages()(msg("Terminal write failed")), "binary"),
         onReply: (data) =>
@@ -1296,6 +1313,30 @@ function TerminalSessionViewport({
         })();
       }
 
+      function handleTyped(typed: string): void {
+        const modifier = takeArmedModifier();
+        if (modifier === null) {
+          handleData(typed);
+          return;
+        }
+        terminal.restartComposition();
+        // A keyboard can send a whole word at once; the modifier belongs to its first key only.
+        const key = typed.startsWith("\u001b") ? typed : ([...typed][0] ?? "");
+        const rest = typed.slice(key.length);
+        // The key bar has no cmd key, so ctrl+v pastes the phone clipboard on every host.
+        const resolved = resolveModifiedTerminalInput({
+          data: key,
+          modifier,
+          hostPlatform: "unknown",
+        });
+        if (resolved.kind === "paste") {
+          void pasteFromClipboard(selectionActionRequestIdRef.current);
+          if (rest.length > 0) handleData(rest);
+        } else {
+          handleData(resolved.data + rest);
+        }
+      }
+
       function handleData(data: string): void {
         void sendTerminalInput(data, readMessages()(msg("Terminal write failed")));
       }
@@ -1457,10 +1498,32 @@ function TerminalSessionViewport({
       }}
     >
       <div
-        ref={attachContainer}
-        tabIndex={-1}
-        className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-      />
+        className="flex h-full w-full flex-col"
+        onFocus={() => setHasFocus(true)}
+        onBlur={(event) => setHasFocus(event.currentTarget.contains(event.relatedTarget))}
+      >
+        <div
+          ref={attachContainer}
+          tabIndex={-1}
+          className="relative min-h-0 w-full flex-1 overflow-hidden bg-(--terminal-background)"
+        />
+        {showKeyBar ? (
+          <TerminalKeyBar
+            armedModifier={armedModifier}
+            onToggleModifier={(modifier) =>
+              setArmedModifier((current) => (current === modifier ? null : modifier))
+            }
+            onPressKey={(press) => {
+              setArmedModifier(null);
+              terminalRef.current?.pressKey({
+                ...press,
+                ctrlKey: armedModifier === "ctrl",
+                altKey: armedModifier === "meta",
+              });
+            }}
+          />
+        ) : null}
+      </div>
       {find.open ? (
         <FindBar
           label={gt`Find in terminal`}

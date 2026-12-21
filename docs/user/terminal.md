@@ -39,6 +39,11 @@ Each terminal retains up to **5,000 lines** and **8 MiB** of scrollback on the s
 
 On iOS/iPadOS, long-press the terminal to paste or choose **Select Text**.
 
+In a phone browser, a key bar below the terminal gives Esc, Tab, Ctrl, Alt and
+the arrow keys while the on-screen keyboard is open. Tap Ctrl or Alt, then the
+next key you type or tap gets that modifier; Ctrl then V pastes the phone's
+clipboard.
+
 ## fish shell
 
 T3 Code launches `fish` with `no-query-term` to avoid startup delays, which overrides universal `fish_features`. To keep custom flags or re-enable `query-term`, export `fish_features` in the environment that launches T3 Code.

@@ -18,7 +18,7 @@ describe("resolveModifiedTerminalInput", () => {
     );
   });
 
-  it.each(["A"])("encodes ctrl+arrow %s with the cursor modifier", (arrow) => {
+  it.each(["A", "B", "C", "D"])("encodes ctrl+arrow %s with the cursor modifier", (arrow) => {
     expect(
       resolveModifiedTerminalInput({
         data: `${ESC}[${arrow}`,
@@ -28,7 +28,7 @@ describe("resolveModifiedTerminalInput", () => {
     ).toEqual({ kind: "write", data: `${ESC}[1;5${arrow}` });
   });
 
-  it.each(["A"])("encodes meta+arrow %s with the cursor modifier", (arrow) => {
+  it.each(["A", "B", "C", "D"])("encodes meta+arrow %s with the cursor modifier", (arrow) => {
     expect(
       resolveModifiedTerminalInput({
         data: `${ESC}[${arrow}`,
@@ -38,14 +38,28 @@ describe("resolveModifiedTerminalInput", () => {
     ).toEqual({ kind: "write", data: `${ESC}[1;3${arrow}` });
   });
 
-  it.each(["a"])("preserves non-arrow modifier handling for %j", (data) => {
-    expect(resolveModifiedTerminalInput({ data, modifier: "meta", hostPlatform: "linux" })).toEqual(
-      {
+  it.each(["a", "", ESC, `${ESC}[H`, `${ESC}[1;5D`, `${ESC}[D\n`])(
+    "preserves non-arrow modifier handling for %j",
+    (data) => {
+      expect(
+        resolveModifiedTerminalInput({ data, modifier: "meta", hostPlatform: "linux" }),
+      ).toEqual({
         kind: "write",
         data: `${ESC}${data}`,
-      },
-    );
-  });
+      });
+    },
+  );
+
+  it.each(["windows", "linux", "unknown"] as const)(
+    "pastes on ctrl+v for %s hosts",
+    (hostPlatform) => {
+      for (const data of ["v", "V"]) {
+        expect(resolveModifiedTerminalInput({ data, modifier: "ctrl", hostPlatform })).toEqual({
+          kind: "paste",
+        });
+      }
+    },
+  );
 
   it("pastes on cmd+v and forwards raw ctrl+v on mac hosts", () => {
     expect(

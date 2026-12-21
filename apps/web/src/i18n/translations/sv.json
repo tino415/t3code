@@ -7952,6 +7952,12 @@
       "v": "v"
     }
   ],
+  "347b02701ff95717": "Escape",
+  "5d369496caeb8965": "Tabb",
+  "c9ec5fd8308c90b9": "Vänsterpil",
+  "d21039b9621be7a7": "Uppil",
+  "91ebbb425ed98892": "Nedpil",
+  "4bbd443acbc27a55": "Högerpil",
   "4f55be1fe16f685e": "Finns på en annan dator, så den här datorns agent kan inte läsa den. Ta bort den eller byt tillbaka för att skicka.",
   "5bbac0e5afeec779": "Aktuell tråd",
   "1f5e04895bb5ed00": ["Tråd, ", ["title"]],
