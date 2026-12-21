@@ -16,6 +16,7 @@ import { extractTerminalLinks } from "@t3tools/terminal-ghostty/links";
 import {
   advanceTerminalSelectionClickSequence,
   applyTerminalCopyEvent,
+  compositionDelta,
   isTerminalCopyShortcut,
   resolveTerminalMouseData,
   terminalLinkAtPositionWithRange,
@@ -1369,6 +1370,17 @@ describe("terminalLinkAtPositionWithRange", () => {
       "/src/Program.cs(3,5)",
       "/src/Program.cs:3:5",
     ]);
+  });
+});
+
+describe("compositionDelta", () => {
+  it.each([
+    ["a letter added", "he", "hel", "l"],
+    ["a letter taken back", "hel", "he", "\x7f"],
+    ["an autocorrect from teh to the", "teh", "the", "\x7f\x7fhe"],
+    ["an emoji erased as one DEL", "ok👍", "ok", "\x7f"],
+  ])("sends %s as its difference from the text already sent", (_, sent, current, expected) => {
+    expect(compositionDelta(sent, current)).toBe(expected);
   });
 });
 
