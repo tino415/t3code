@@ -11862,6 +11862,8 @@
   "4b8bc85206949238": ["Eine Nachricht kann höchstens ", ["max"], " Anhänge haben."],
   "e52142cc42fac170": "Die frühere Änderung wurde gespeichert. Prüfe deine neueren Änderungen und speichere erneut.",
   "52174c81d384c1b8": "Browser kann nicht geöffnet werden",
+  "6bc16c2986fda4d3": "Link kopiert",
+  "6193d7c1fc20a50a": "Link konnte nicht kopiert werden",
   "8431b608a2a2db79": "Der Nebenchat wurde erstellt, hat diesen Client aber nicht erreicht.",
   "e83195b8efce45d6": "Der Nebenchat ist nicht mehr verfügbar.",
   "9f2c6d51d49ab51c": "Der Berechtigungsmodus des Nebenchats konnte nicht festgelegt werden.",

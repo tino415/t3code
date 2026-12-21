@@ -64,6 +64,8 @@ function popEntries(history: RouterHistory, count: number) {
   history.go(-count);
 }
 
+export const isClosingOverlayEntries = () => popInFlight;
+
 function popClosedEntries(history: RouterHistory) {
   popScheduled = false;
   if (popInFlight) return;
