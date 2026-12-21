@@ -1545,7 +1545,7 @@ function deriveTurnFolds(input: {
       ) {
         continue;
       }
-      if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
+      if (entry.kind === "work" && isQuestion(entry.entry)) continue;
       hiddenEntryIds.add(entry.id);
     }
     if (hiddenEntryIds.size === 0) {
@@ -1693,7 +1693,11 @@ function attachTrailingToolGroupsToAssistant(
     let hasTrailingToolGroup = false;
     for (let index = messageIndex + 1; index < rows.length; index += 1) {
       const candidate = rows[index];
-      if (!candidate || candidate.kind === "message") {
+      if (
+        !candidate ||
+        candidate.kind === "message" ||
+        (candidate.kind === "work" && questionOf(candidate.groupedEntries))
+      ) {
         break;
       }
       if (candidate.kind === "work-toggle" && candidate.runId === runId) {
@@ -1834,7 +1838,7 @@ function workShownAsFinalAnswerOnly(
   return (
     (item?.type === "approval_request" &&
       pendingApprovalRequestIds?.has(item.requestId) === true) ||
-    work.questionAnswer !== undefined ||
+    isQuestion(work) ||
     timelineEntryIsCompaction(entry) ||
     timelineEntryStartsResponse(entry) ||
     work.tone === "error" ||
@@ -2000,6 +2004,7 @@ export function deriveMessagesTimelineRows(
     locale?: string;
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
+    pendingUserInputRequestIds?: ReadonlySet<RuntimeRequestId>;
     latestRun?: TimelineLatestRun | null;
     cutOffRun?: CutOffRun | undefined;
     runningRunId?: RunId | null;
@@ -2053,6 +2058,13 @@ export function deriveMessagesTimelineRows(
     return (
       item?.type === "approval_request" &&
       input.pendingApprovalRequestIds?.has(item.requestId) === true
+    );
+  };
+  const isQuestionInDialog = (entry: WorkLogEntry) => {
+    const item = entry.projectedItem?.item;
+    return (
+      item?.type === "user_input_request" &&
+      input.pendingUserInputRequestIds?.has(item.requestId) === true
     );
   };
   const revertTurnCountByUserMessageId = input.supportsConversationRollback
@@ -2265,7 +2277,7 @@ export function deriveMessagesTimelineRows(
         entry.entry.itemType === "system_notice" ||
         isStandaloneNotification(entry.entry) ||
         entry.entry.itemType === "todo_list" ||
-        entry.entry.questionAnswer !== undefined ||
+        isQuestion(entry.entry) ||
         isPendingApproval(entry.entry) ||
         !runIdIsActiveResponse(entry.entry.runId) ||
         entry.entry.sourceActivityKind === "context-compaction" ||
@@ -2295,11 +2307,14 @@ export function deriveMessagesTimelineRows(
   const latestRunningToolEntry = latestRunningWork(visibleActiveToolEntries, ({ entry }) =>
     workEntryIsActiveTurnActivity(entry) ? entry : null,
   );
+  const waitsOnUser =
+    Boolean(input.pendingApprovalRequestIds?.size) ||
+    Boolean(input.pendingUserInputRequestIds?.size);
   const latestToolKeepsActivityLive =
     latestRunningToolEntry !== undefined ||
     (latestVisibleToolEntry !== undefined &&
       workEntryIndicatesToolSuccess(latestVisibleToolEntry.entry) &&
-      !input.pendingApprovalRequestIds?.size);
+      !waitsOnUser);
   const latestToolFailed =
     latestRunningToolEntry === undefined &&
     latestVisibleToolEntry !== undefined &&
@@ -2615,6 +2630,7 @@ export function deriveMessagesTimelineRows(
     }
 
     if (timelineEntry.kind === "work") {
+      if (isQuestionInDialog(timelineEntry.entry)) continue;
       if (
         isPendingApproval(timelineEntry.entry) ||
         (timelineEntry.entry.itemType === "error" &&
@@ -2624,7 +2640,7 @@ export function deriveMessagesTimelineRows(
         timelineEntry.entry.itemType === "system_notice" ||
         isStandaloneNotification(timelineEntry.entry) ||
         timelineEntry.entry.itemType === "todo_list" ||
-        timelineEntry.entry.questionAnswer !== undefined
+        isQuestion(timelineEntry.entry)
       ) {
         nextRows.push({
           kind: "work",
@@ -2640,6 +2656,10 @@ export function deriveMessagesTimelineRows(
       if (!standaloneTrailingWorkEntryIds.has(timelineEntry.id)) {
         while (cursor < timelineEntries.length && cursor !== activeTurnHeaderIndex) {
           const nextEntry = timelineEntries[cursor];
+          if (nextEntry?.kind === "work" && isQuestionInDialog(nextEntry.entry)) {
+            cursor += 1;
+            continue;
+          }
           if (
             !nextEntry ||
             nextEntry.kind !== "work" ||
@@ -2653,7 +2673,7 @@ export function deriveMessagesTimelineRows(
             nextEntry.entry.itemType === "system_notice" ||
             isStandaloneNotification(nextEntry.entry) ||
             nextEntry.entry.itemType === "todo_list" ||
-            nextEntry.entry.questionAnswer !== undefined ||
+            isQuestion(nextEntry.entry) ||
             isPendingApproval(nextEntry.entry) ||
             activeWorkEntryIds.has(nextEntry.id) ||
             collapsedEntryIds.has(nextEntry.id) ||
@@ -3013,7 +3033,7 @@ export function deriveMessagesTimelineRows(
     !setupOwnsWorkingSlot &&
     !hasActiveCompaction &&
     !compactionOnlyRunFinished &&
-    (latestToolFailed || (!hasActivityRow && !input.pendingApprovalRequestIds?.size))
+    (latestToolFailed || (!hasActivityRow && !waitsOnUser))
   ) {
     const failedGroupAnchor = latestToolFailed ? activeWorkAnchor : undefined;
     if (failedGroupAnchor) {
@@ -3093,7 +3113,7 @@ function messageIsSteer(message: ChatMessage): boolean {
 function timelineRowIsWorkLog(row: MessagesTimelineRow | undefined): boolean {
   return (
     row !== undefined &&
-    (row.kind === "work" ||
+    ((row.kind === "work" && questionOf(row.groupedEntries) === null) ||
       row.kind === "work-toggle" ||
       row.kind === "work-live" ||
       row.kind === "thinking" ||
@@ -3213,6 +3233,7 @@ function replaceStreamingMessageRows(
     expandedAttemptIds: previousExpandedAttempts,
     expandedWorkGroupIds: previousExpandedGroups,
     pendingApprovalRequestIds: previousPendingApprovalRequestIds,
+    pendingUserInputRequestIds: previousPendingUserInputRequestIds,
     availableRevertTurnCounts: previousAvailableRevertTurnCounts,
     ...previousContext
   } = previous.input;
@@ -3224,6 +3245,7 @@ function replaceStreamingMessageRows(
     expandedAttemptIds,
     expandedWorkGroupIds,
     pendingApprovalRequestIds,
+    pendingUserInputRequestIds,
     availableRevertTurnCounts,
     ...context
   } = input;
@@ -3236,6 +3258,7 @@ function replaceStreamingMessageRows(
     !shallow(previousExpandedAttempts, expandedAttemptIds) ||
     !shallow(previousExpandedGroups, expandedWorkGroupIds) ||
     !shallow(previousPendingApprovalRequestIds, pendingApprovalRequestIds) ||
+    !shallow(previousPendingUserInputRequestIds, pendingUserInputRequestIds) ||
     !shallow(previousAvailableRevertTurnCounts, availableRevertTurnCounts) ||
     !sameCheckpointSummaries(previousCheckpoints, turnDiffSummaries)
   ) {
@@ -3608,4 +3631,13 @@ export function sameRowsInput(
     return false;
   }
   return Object.keys(left).length === Object.keys(right).length;
+}
+
+function isQuestion(entry: WorkLogEntry) {
+  return entry.itemType === "user_input_request";
+}
+
+export function questionOf(entries: ReadonlyArray<WorkLogEntry>) {
+  const [entry] = entries;
+  return entries.length === 1 && entry && isQuestion(entry) ? entry : null;
 }

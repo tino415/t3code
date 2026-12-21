@@ -27,7 +27,7 @@ export type TurnFoldReplyEntry =
   /** A wake notice folded into this turn while brief background updates fold once replaced. */
   | { readonly kind: "background-wake" }
   | { readonly kind: "question-answer" }
-  | { readonly kind: "interactive-pause" }
+  | { readonly kind: "interactive-pause"; readonly question?: true }
   | { readonly kind: "reasoning" }
   | {
       readonly kind: "work";
@@ -101,6 +101,7 @@ export function turnItemFoldReplyEntry(
     | undefined,
 ): TurnFoldReplyEntry {
   if (item?.type === "reasoning") return { kind: "reasoning" };
+  if (item?.type === "user_input_request") return { kind: "interactive-pause", question: true };
   if (item !== undefined && INTERACTIVE_REQUEST_TYPES.has(item.type)) {
     return { kind: "interactive-pause" };
   }
@@ -245,7 +246,7 @@ export function selectSupersededTurnFoldUpdateIds(
 
 /**
  * Replies a collapsed turn keeps visible besides its last one: mid-turn async
- * notifications, the reply before an answered question, the reply a steer
+ * notifications, the reply before a question, the reply a steer
  * responded to, the answer a wake followed, and the answer a short sign-off
  * followed. `superseded` holds the background updates that may fold.
  */
@@ -272,7 +273,10 @@ export function selectRetainedTurnFoldAssistantIds(
       runNoteId = entry.phase === "commentary" && !isBriefUpdate(entry) ? entry.id : null;
     }
     if (entry.kind === "steer" || entry.kind === "question-answer") userReplied = true;
-    if (entry.kind === "question-answer") {
+    if (
+      entry.kind === "question-answer" ||
+      (entry.kind === "interactive-pause" && entry.question)
+    ) {
       const reply = replyBefore(
         entries,
         index,
