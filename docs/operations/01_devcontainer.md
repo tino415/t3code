@@ -15,6 +15,10 @@
 
 The Dev Container CLI records that `updateContentCommand` ran before it finishes, so a first `up` that was cut off never reruns it and looks healthy while missing whatever the script had not reached. Finish it with `bash .devcontainer/update-content.sh` inside the container; the script is idempotent. The Chromium install is the last step and only warns on failure, so an outage there does not fail creation; rerun the same script to retry it.
 
+## Git worktrees
+
+A worktree's `.git` file names its main checkout by absolute host path, so git works in the container only when that checkout is mounted at the same path. Pass it on creation: `devcontainer up --workspace-folder "$PWD" --mount "type=bind,source=<main checkout>,target=<main checkout>"`. Mounting the checkout, not only its `.git`, keeps `git worktree prune` from dropping worktrees whose folders the container cannot see.
+
 ## Out of scope
 
 - Windowed Electron development and mobile native builds (Xcode / Android SDK) are host-only; headless desktop bundles and static checks run in the container.
