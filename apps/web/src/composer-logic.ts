@@ -57,7 +57,7 @@ export function composerSubmissionIntentForKey(input: {
   context: Partial<ShortcutMatchContext> | (() => Partial<ShortcutMatchContext>);
   platform?: string;
   isSoftwareKeyboardOpen: boolean;
-  /** Whether the client can show a software keyboard at all, open or not. */
+  /** Whether the client types on a software keyboard, open or not: touch-first, no hardware key seen. */
   hasSoftwareKeyboard: boolean;
   isDraftThread: boolean;
   isRunning?: boolean;

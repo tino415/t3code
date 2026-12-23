@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createSoftwareKeyboardStore } from "./softwareKeyboard";
+import { createHardwareKeyboardStore, createSoftwareKeyboardStore } from "./softwareKeyboard";
 
 function fixture(
   options: {
@@ -124,6 +124,29 @@ describe("software keyboard detection", () => {
     resize(500);
     expect(store.getSnapshot()).toBe(false);
     expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+});
+
+describe("hardware keyboard detection", () => {
+  const keydown = (code: string) => Object.assign(new Event("keydown"), { code });
+
+  it("sees a hardware keyboard from the first letter or digit with a physical code, for good", () => {
+    const win = new EventTarget();
+    const store = createHardwareKeyboardStore(win as unknown as Window);
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+
+    win.dispatchEvent(keydown(""));
+    win.dispatchEvent(keydown("PageDown"));
+    expect(store.getSnapshot()).toBe(false);
+
+    win.dispatchEvent(keydown("KeyA"));
+    expect(store.getSnapshot()).toBe(true);
+    expect(listener).toHaveBeenCalledOnce();
+
+    win.dispatchEvent(keydown(""));
+    expect(store.getSnapshot()).toBe(true);
     unsubscribe();
   });
 });
