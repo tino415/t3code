@@ -17,7 +17,14 @@ The Dev Container CLI records that `updateContentCommand` ran before it finishes
 
 ## Git worktrees
 
-A worktree's `.git` file names its main checkout by absolute host path, so git works in the container only when that checkout is mounted at the same path. Pass it on creation: `devcontainer up --workspace-folder "$PWD" --mount "type=bind,source=<main checkout>,target=<main checkout>"`. Mounting the checkout, not only its `.git`, keeps `git worktree prune` from dropping worktrees whose folders the container cannot see.
+A worktree's `.git` file names the repository's `.git/worktrees/<name>` by absolute host path, so git works in the container only when the main checkout is mounted at the same path. The Dev Container CLI applies a mount only when it creates the container, so pass it then, adding `--remove-existing-container` for a container created without it:
+
+```bash
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+devcontainer up --workspace-folder "$PWD" --mount "type=bind,source=$main,target=$main"
+```
+
+Mounting the whole checkout, not only its `.git`, keeps `git worktree prune` in the container from dropping the worktrees under it. A worktree outside the main checkout, such as one T3 Code creates under `~/.t3/worktrees`, still looks missing there, and a prune drops it. VS Code's "Reopen in Container" cannot pass the mount: create a worktree's container with the CLI, then attach to it.
 
 ## Out of scope
 
