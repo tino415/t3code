@@ -15,6 +15,17 @@
 
 The Dev Container CLI records that `updateContentCommand` ran before it finishes, so a first `up` that was cut off never reruns it and looks healthy while missing whatever the script had not reached. Finish it with `bash .devcontainer/update-content.sh` inside the container; the script is idempotent. The Chromium install is the last step and only warns on failure, so an outage there does not fail creation; rerun the same script to retry it.
 
+## Git worktrees
+
+A worktree's `.git` file names the repository's `.git/worktrees/<name>` by absolute host path, so git works in the container only when the main checkout is mounted at the same path. The Dev Container CLI applies a mount only when it creates the container, so pass it then, adding `--remove-existing-container` for a container created without it:
+
+```bash
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+devcontainer up --workspace-folder "$PWD" --mount "type=bind,source=$main,target=$main"
+```
+
+Mounting the whole checkout, not only its `.git`, keeps `git worktree prune` in the container from dropping the worktrees under it. A worktree outside the main checkout, such as one T3 Code creates under `~/.t3/worktrees`, still looks missing there, and a prune drops it. VS Code's "Reopen in Container" cannot pass the mount: create a worktree's container with the CLI, then attach to it.
+
 ## Out of scope
 
 - Windowed Electron development and mobile native builds (Xcode / Android SDK) are host-only; headless desktop bundles and static checks run in the container.
