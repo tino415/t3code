@@ -77,3 +77,32 @@ export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isD
 
   return { getSnapshot, subscribe };
 }
+
+// A software keyboard's keys have no physical key behind them, so their `code` is empty. Only
+// letters and digits count: page turners and remotes send arrow and page keys with a code.
+const TYPING_KEY_CODE = /^(Key|Digit)/;
+
+export function createHardwareKeyboardStore(
+  win: Pick<Window, "addEventListener" | "removeEventListener"> | undefined,
+) {
+  const listeners = new Set<() => void>();
+  let seen = false;
+
+  const onKeydown = (event: KeyboardEvent) => {
+    if (!TYPING_KEY_CODE.test(event.code)) return;
+    seen = true;
+    win?.removeEventListener("keydown", onKeydown, true);
+    for (const listener of listeners) listener();
+  };
+
+  const subscribe = (listener: () => void) => {
+    if (!seen && listeners.size === 0) win?.addEventListener("keydown", onKeydown, true);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) win?.removeEventListener("keydown", onKeydown, true);
+    };
+  };
+
+  return { getSnapshot: () => seen, subscribe };
+}

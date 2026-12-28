@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { isElectron } from "../env";
-import { createSoftwareKeyboardStore } from "../lib/softwareKeyboard";
+import { createHardwareKeyboardStore, createSoftwareKeyboardStore } from "../lib/softwareKeyboard";
 import { useMediaQuery } from "./useMediaQuery";
 
 const browserWindow = typeof window === "undefined" ? undefined : window;
@@ -11,6 +11,7 @@ const hasHardwareKeyboard = browserWindow?.matchMedia("(pointer: fine)").matches
 export const hasNoSoftwareKeyboard = isElectron || hasHardwareKeyboard;
 
 const store = createSoftwareKeyboardStore(browserWindow, hasNoSoftwareKeyboard);
+const hardwareKeyboard = createHardwareKeyboardStore(isElectron ? undefined : browserWindow);
 
 function getServerSnapshot() {
   return false;
@@ -21,11 +22,16 @@ export function useSoftwareKeyboardOpen() {
 }
 
 /**
- * Whether this client types on a software keyboard: a touch-first browser, never the desktop app.
- * A desktop browser's primary pointer stays fine on a touchscreen laptop, and Android's stays
- * coarse in desktop-site mode.
+ * Whether this client types on a software keyboard: a touch-first browser, never the desktop app,
+ * until a key with a physical code shows a hardware keyboard. A desktop browser's primary pointer
+ * stays fine on a touchscreen laptop, and Android's stays coarse in desktop-site mode.
  */
 export function useHasSoftwareKeyboard() {
   const isTouchFirst = useMediaQuery({ pointer: "coarse" });
-  return isTouchFirst && !isElectron;
+  const hasSeenHardwareKeyboard = useSyncExternalStore(
+    hardwareKeyboard.subscribe,
+    hardwareKeyboard.getSnapshot,
+    getServerSnapshot,
+  );
+  return isTouchFirst && !isElectron && !hasSeenHardwareKeyboard;
 }
